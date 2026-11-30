@@ -6,12 +6,16 @@ Shows a persistent HUD on screen (top-left corner by default, see [Settings](#se
 
 ```
 Temporal storm (light) in 18.0 days
-
 Rift activity: calm, for 9 h 40 min
+Temporal stability: 87%
+───────────────────────────────────
+Precipitation ends in 3 h 20 min
 ```
 
 - **Temporal storm**: strength and time until the next storm (one decimal place in days from one day up, game hours and minutes below that); during a storm, the time until it ends.
 - **Rift activity**: the current level (name taken from the game's translation) and how many in-game hours it will last.
+- **Temporal stability**: the stability of the place where you stand, 0–150% (lower underground, during a storm and right next to a rift). Hidden when temporal stability is off in the world settings.
+- **Precipitation forecast** (below a thin line): when the precipitation at your position starts or ends, up to 24 in-game hours ahead (`more than 1 day` beyond that). The forecast is made for the place where you stand – the rain pattern drifts across the world – so after you move more than about 24 blocks away the line says `Precipitation forecast: stand still`, and a new forecast is made once you stop for a moment. "Precipitation" because the forecast doesn't tell rain from snow or hail.
 
 All times are in-game time.
 
@@ -41,6 +45,8 @@ Download `tempstormhud_X.Y.Z.zip` from Releases and put it **without unpacking**
 The settings window has:
 
 - **Show HUD** – shows or hides the HUD.
+- **Show temporal stability** – shows or hides the stability line.
+- **Show precipitation forecast** – shows or hides the forecast (no forecast is computed while it is hidden).
 - **Position** – top left, top center, top right, middle left, middle right, bottom left or bottom right.
 
 While the settings window is open, you can also drag the HUD anywhere with the mouse; the position list then shows **Custom**. A dragged HUD keeps its distance from the nearest screen edge, so it stays in place when the window is resized. Choosing a position from the list moves it back to that edge.
@@ -51,6 +57,8 @@ Changes apply immediately and are saved in `VintagestoryData/ModConfig/tempstorm
 
 - After `/nexttempstorm now` the server does not send an update to clients, so the storm countdown shows the old value until the storm starts.
 - The rift activity line appears only once the server sends its data (on joining the world).
+- The precipitation forecast checks every in-game hour, then refines to 10 minutes, so a dry break shorter than an hour may be missed (the game's own `/whenwillitstopraining` works the same way). While `/weather setprecip` holds the precipitation fixed, the forecast line is hidden.
+- The forecast covers the vanilla weather system; mods that change how precipitation is calculated may make it inaccurate.
 
 ## Building
 

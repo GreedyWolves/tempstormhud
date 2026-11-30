@@ -2,6 +2,8 @@
 	"hotkey-settings": "Ustawienia Temporal Storm HUD",
 	"settings-title": "Temporal Storm HUD",
 	"settings-show": "Pokaż HUD",
+	"settings-show-stability": "Pokaż stabilność temporalną",
+	"settings-show-precipitation": "Pokaż prognozę opadów",
 	"settings-position": "Położenie",
 	"settings-close": "Zamknij",
 	"position-lefttop": "Lewy górny róg",
@@ -16,10 +18,15 @@
 	"storm-upcoming": "Burza temporalna ({0}) za <strong>{1}</strong>",
 	"storm-active": "Burza temporalna ({0}) trwa jeszcze <strong>{1}</strong>",
 	"rift-activity": "Aktywność wyrw: <strong>{0},</strong> przez <strong>{1}</strong>",
+	"stability": "Stabilność temporalna: <strong>{0}%</strong>",
+	"precip-starts": "Opady zaczną się za <strong>{0}</strong>",
+	"precip-ends": "Opady skończą się za <strong>{0}</strong>",
+	"precip-stand-still": "Prognoza opadów: zatrzymaj się",
 	"strength-light": "lekka",
 	"strength-medium": "średnia",
 	"strength-heavy": "ciężka",
 	"time-days": "{0} dnia",
 	"time-hours": "{0} h {1} min",
-	"time-moment": "chwilę"
+	"time-moment": "chwilę",
+	"time-over-day": "ponad 1 dobę"
 }

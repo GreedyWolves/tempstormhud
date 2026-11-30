@@ -33,8 +33,8 @@ namespace TempStormHud
 
         void Compose()
         {
-            const double labelWidth = 140;
-            const double controlX = 150;
+            const double labelWidth = 230;
+            const double controlX = 240;
             const double controlWidth = 220;
             const double rowHeight = 30;
             const double rowGap = 15;
@@ -42,6 +42,14 @@ namespace TempStormHud
             double y = GuiStyle.TitleBarHeight + 10;
             ElementBounds showLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
             ElementBounds showSwitchBounds = ElementBounds.Fixed(controlX, y, rowHeight, rowHeight);
+
+            y += rowHeight + rowGap;
+            ElementBounds stabilityLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
+            ElementBounds stabilitySwitchBounds = ElementBounds.Fixed(controlX, y, rowHeight, rowHeight);
+
+            y += rowHeight + rowGap;
+            ElementBounds precipLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
+            ElementBounds precipSwitchBounds = ElementBounds.Fixed(controlX, y, rowHeight, rowHeight);
 
             y += rowHeight + rowGap;
             ElementBounds positionLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
@@ -57,7 +65,8 @@ namespace TempStormHud
 
             ElementBounds bgBounds = ElementBounds.Fill.WithFixedPadding(GuiStyle.ElementToDialogPadding);
             bgBounds.BothSizing = ElementSizing.FitToChildren;
-            bgBounds.WithChildren(showLabelBounds, showSwitchBounds, positionLabelBounds, positionBounds, hintBounds, closeBounds);
+            bgBounds.WithChildren(showLabelBounds, showSwitchBounds, stabilityLabelBounds, stabilitySwitchBounds,
+                precipLabelBounds, precipSwitchBounds, positionLabelBounds, positionBounds, hintBounds, closeBounds);
 
             ElementBounds dialogBounds = ElementStdBounds.AutosizedMainDialog
                 .WithAlignment(EnumDialogArea.CenterMiddle);
@@ -93,6 +102,10 @@ namespace TempStormHud
                 .BeginChildElements(bgBounds)
                     .AddStaticText(L("settings-show"), CairoFont.WhiteSmallText(), showLabelBounds)
                     .AddSwitch(system.SetShowHud, showSwitchBounds, "showhud")
+                    .AddStaticText(L("settings-show-stability"), CairoFont.WhiteSmallText(), stabilityLabelBounds)
+                    .AddSwitch(system.SetShowStability, stabilitySwitchBounds, "showstability")
+                    .AddStaticText(L("settings-show-precipitation"), CairoFont.WhiteSmallText(), precipLabelBounds)
+                    .AddSwitch(system.SetShowPrecipitation, precipSwitchBounds, "showprecipitation")
                     .AddStaticText(L("settings-position"), CairoFont.WhiteSmallText(), positionLabelBounds)
                     .AddDropDown(values, names, selected, OnPositionChanged, positionBounds, "position")
                     .AddStaticText(L("settings-drag-hint"), CairoFont.WhiteSmallText(), hintBounds)
@@ -101,6 +114,8 @@ namespace TempStormHud
                 .Compose();
 
             SingleComposer.GetSwitch("showhud").SetValue(system.Config.ShowHud);
+            SingleComposer.GetSwitch("showstability").SetValue(system.Config.ShowStability);
+            SingleComposer.GetSwitch("showprecipitation").SetValue(system.Config.ShowPrecipitation);
         }
 
         void OnPositionChanged(string code, bool selected)
