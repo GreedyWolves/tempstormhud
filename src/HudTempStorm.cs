@@ -1,0 +1,343 @@
+using System;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+
+namespace TempStormHud
+{
+    public class HudTempStorm : HudElement
+    {
+        const double Margin = 10;
+        // Extra width so rounding never makes the text wrap.
+        const double WidthReserve = 4;
+        // The box narrows only when the text gets this much shorter, so it doesn't
+        // twitch (e.g. at the right edge) every time a digit of the countdown changes.
+        const double ShrinkThreshold = 30;
+
+        public override string ToggleKeyCombinationCode => null;
+
+        // Anchors a dragged HUD can get: the 3x3 grid of screen areas, row by row.
+        public static readonly EnumDialogArea[] Anchors =
+        {
+            EnumDialogArea.LeftTop, EnumDialogArea.CenterTop, EnumDialogArea.RightTop,
+            EnumDialogArea.LeftMiddle, EnumDialogArea.CenterMiddle, EnumDialogArea.RightMiddle,
+            EnumDialogArea.LeftBottom, EnumDialogArea.CenterBottom, EnumDialogArea.RightBottom
+        };
+
+        int lineCount;
+        double textWidth;
+        float composedScale;
+        int composedFrameWidth, composedFrameHeight;
+        string text = "Temporal Storm HUD";
+
+        // Placement: anchored to a screen area, shifted by an offset in GUI units.
+        EnumDialogArea area;
+        double offsetX, offsetY;
+        bool customPosition;
+
+        // Dragging. Allowed only while CanDrag() is true (the settings window is open:
+        // the mouse cursor is free then, and nothing gets moved by accident in normal play).
+        public Func<bool> CanDrag;
+        public Action<EnumDialogArea, double, double> OnDragged;
+        bool dragging;
+        double dragX, dragY;            // top-left corner in GUI units
+        int lastMouseX, lastMouseY;
+
+        static double Scale => RuntimeEnv.GUIScale > 0 ? RuntimeEnv.GUIScale : 1;
+
+        public HudTempStorm(ICoreClientAPI capi, EnumDialogArea area, double? offX, double? offY) : base(capi)
+        {
+            SetPlacementFields(area, offX, offY);
+            ComposeFor(text, 1, MeasureWidth(text));
+        }
+
+        // Null offsets = a preset position with the default margin.
+        void SetPlacementFields(EnumDialogArea newArea, double? offX, double? offY)
+        {
+            area = newArea;
+            customPosition = offX.HasValue && offY.HasValue;
+            offsetX = offX ?? OffsetX(newArea);
+            offsetY = offY ?? OffsetY(newArea);
+        }
+
+        // The vanilla coordinates box (HudElementCoordinates) places itself below the first
+        // opened GUI aligned exactly RightTop (IGuiAPI.GetDialogBoundsInArea), wherever it is.
+        // A dragged HUD anchored top-right uses RightFixed instead: the same position
+        // (Y comes from the offset alone), but the coordinates box no longer follows it.
+        // The "Top right" preset keeps RightTop, so with the minimap off the coordinates
+        // box stacks below the HUD instead of overlapping it.
+        static EnumDialogArea LayoutAlignment(EnumDialogArea anchor, bool custom)
+        {
+            return custom && anchor == EnumDialogArea.RightTop ? EnumDialogArea.RightFixed : anchor;
+        }
+
+        public void SetPlacement(EnumDialogArea newArea, double? offX, double? offY)
+        {
+            SetPlacementFields(newArea, offX, offY);
+            ComposeFor(text, lineCount, textWidth);
+        }
+
+        // Text width doesn't scale exactly with the GUI scale (e.g. at a smaller scale
+        // the text takes relatively more room and wrapped), and the HUD must stay on screen
+        // when the window gets smaller. The API has no event for either, so this is called
+        // on every tick and rebuilds the HUD when the scale or the window size changed.
+        public void CheckLayout()
+        {
+            if (dragging) return;
+            if (RuntimeEnv.GUIScale != composedScale
+                || capi.Render.FrameWidth != composedFrameWidth
+                || capi.Render.FrameHeight != composedFrameHeight)
+            {
+                ComposeFor(text, lineCount, MeasureWidth(text));
+            }
+        }
+
+        // Mouse handling follows the game's own dialog dragging (GuiElementDialogTitleBar):
+        // switch the bounds to a fixed position, move it by the mouse delta / GUI scale.
+        public override void OnMouseDown(MouseEvent args)
+        {
+            if (!args.Handled && args.Button == EnumMouseButton.Left && CanDrag != null && CanDrag()
+                && SingleComposer != null && SingleComposer.Bounds.PointInside(args.X, args.Y))
+            {
+                ElementBounds b = SingleComposer.Bounds;
+                dragging = true;
+                dragX = b.absX / Scale;
+                dragY = b.absY / Scale;
+                lastMouseX = args.X;
+                lastMouseY = args.Y;
+                ApplyDragPosition();
+                args.Handled = true;
+                return;
+            }
+            base.OnMouseDown(args);
+        }
+
+        public override void OnMouseMove(MouseEvent args)
+        {
+            if (dragging)
+            {
+                dragX += (args.X - lastMouseX) / Scale;
+                dragY += (args.Y - lastMouseY) / Scale;
+                lastMouseX = args.X;
+                lastMouseY = args.Y;
+                ApplyDragPosition();
+                args.Handled = true;
+                return;
+            }
+            base.OnMouseMove(args);
+        }
+
+        public override void OnMouseUp(MouseEvent args)
+        {
+            if (dragging)
+            {
+                dragging = false;
+                args.Handled = true;
+                FinishDrag();
+                return;
+            }
+            base.OnMouseUp(args);
+        }
+
+        // Puts the HUD's top-left corner at dragX/dragY, kept inside the window.
+        void ApplyDragPosition()
+        {
+            ElementBounds b = SingleComposer.Bounds;
+            ElementBounds window = capi.Gui.WindowBounds;
+            dragX = Math.Clamp(dragX, 0, Math.Max(0, (window.InnerWidth - b.OuterWidth) / Scale));
+            dragY = Math.Clamp(dragY, 0, Math.Max(0, (window.InnerHeight - b.OuterHeight) / Scale));
+
+            b.Alignment = EnumDialogArea.None;
+            b.fixedOffsetX = 0;
+            b.fixedOffsetY = 0;
+            b.absMarginX = 0;
+            b.absMarginY = 0;
+            b.fixedX = dragX;
+            b.fixedY = dragY;
+            b.MarkDirtyRecursive();
+            b.CalcWorldBounds();
+        }
+
+        // Anchors the dropped HUD to the screen area (3x3 grid) its center is in and stores
+        // the offset from that anchor. A HUD near the right edge then stays at that edge when
+        // the window is resized, and grows to the left when its text gets longer.
+        void FinishDrag()
+        {
+            ElementBounds b = SingleComposer.Bounds;
+            ElementBounds window = capi.Gui.WindowBounds;
+            double x = b.absX;
+            double y = b.absY;
+
+            int col = GridIndex(x + b.OuterWidth / 2, window.InnerWidth);
+            int row = GridIndex(y + b.OuterHeight / 2, window.InnerHeight);
+            EnumDialogArea anchor = Anchors[row * 3 + col];
+
+            // Where the game puts the HUD for this anchor with no offset.
+            b.Alignment = LayoutAlignment(anchor, true);
+            b.fixedX = 0;
+            b.fixedY = 0;
+            b.fixedOffsetX = 0;
+            b.fixedOffsetY = 0;
+            b.absMarginX = 0;
+            b.absMarginY = 0;
+            b.MarkDirtyRecursive();
+            b.CalcWorldBounds();
+
+            double offX = Math.Round((x - b.absX) / Scale);
+            double offY = Math.Round((y - b.absY) / Scale);
+
+            SetPlacement(anchor, offX, offY);
+            OnDragged?.Invoke(anchor, offX, offY);
+        }
+
+        static int GridIndex(double center, double size)
+        {
+            if (center < size / 3) return 0;
+            if (center > size * 2 / 3) return 2;
+            return 1;
+        }
+
+        // Shifts the HUD back inside the window if it sticks out (e.g. a custom position
+        // after the window got smaller). Only for display: the stored position is kept,
+        // so the HUD returns to it when the window is big enough again.
+        void KeepOnScreen()
+        {
+            ElementBounds b = SingleComposer.Bounds;
+            ElementBounds window = capi.Gui.WindowBounds;
+            if (window.InnerWidth <= 0 || window.InnerHeight <= 0) return; // e.g. minimized window
+            double dx = 0;
+            double dy = 0;
+
+            if (b.absX + b.OuterWidth > window.InnerWidth) dx = window.InnerWidth - b.OuterWidth - b.absX;
+            if (b.absX + dx < 0) dx = -b.absX;
+            if (b.absY + b.OuterHeight > window.InnerHeight) dy = window.InnerHeight - b.OuterHeight - b.absY;
+            if (b.absY + dy < 0) dy = -b.absY;
+
+            if (dx == 0 && dy == 0) return;
+            b.fixedOffsetX += dx / Scale;
+            b.fixedOffsetY += dy / Scale;
+            b.CalcWorldBounds();
+        }
+
+        // Width (in GUI units) the text needs without wrapping. Lays out each line
+        // with the game's own richtext components, the same way GuiElementRichtext does
+        // (CalcHeightAndPositions), but in a practically unlimited width.
+        double MeasureWidth(string vtml)
+        {
+            CairoFont font = CairoFont.WhiteSmallText();
+            TextFlowPath[] flowPath = { new TextFlowPath(100000) };
+            double maxX = 0;
+
+            foreach (string line in vtml.Split("<br>"))
+            {
+                if (line.Length == 0) continue;
+
+                RichTextComponentBase[] comps = VtmlUtil.Richtextify(capi, line, font);
+                double posX = 0;
+                foreach (RichTextComponentBase comp in comps)
+                {
+                    comp.CalcBounds(flowPath, 0, posX, 0, out double nextPosX);
+                    if (comp.Float == EnumFloat.Inline) posX = nextPosX;
+
+                    if (comp.BoundsPerLine != null)
+                    {
+                        foreach (LineRectangled b in comp.BoundsPerLine) maxX = Math.Max(maxX, b.X + b.Width);
+                    }
+                    comp.Dispose();
+                }
+            }
+
+            // Component bounds are in screen pixels; ElementBounds.Fixed takes GUI units.
+            double scale = RuntimeEnv.GUIScale > 0 ? RuntimeEnv.GUIScale : 1;
+            return Math.Ceiling(maxX / scale) + WidthReserve;
+        }
+
+        // The offset is added after alignment (ElementBounds.calcMarginFromAlignment),
+        // so it points inwards: negative from the right/bottom edge, zero on a centered axis.
+        static double OffsetX(EnumDialogArea a)
+        {
+            switch (a)
+            {
+                case EnumDialogArea.LeftTop:
+                case EnumDialogArea.LeftMiddle:
+                case EnumDialogArea.LeftBottom:
+                    return Margin;
+                case EnumDialogArea.RightTop:
+                case EnumDialogArea.RightMiddle:
+                case EnumDialogArea.RightBottom:
+                    return -Margin;
+                default:
+                    return 0;
+            }
+        }
+
+        static double OffsetY(EnumDialogArea a)
+        {
+            switch (a)
+            {
+                case EnumDialogArea.LeftTop:
+                case EnumDialogArea.CenterTop:
+                case EnumDialogArea.RightTop:
+                    return Margin;
+                case EnumDialogArea.LeftBottom:
+                case EnumDialogArea.CenterBottom:
+                case EnumDialogArea.RightBottom:
+                    return -Margin;
+                default:
+                    return 0;
+            }
+        }
+
+        // The background only fits the text when composing, so the HUD is rebuilt
+        // whenever the number of lines, the needed width or the position changes.
+        void ComposeFor(string newText, int lines, double width)
+        {
+            text = newText;
+            lineCount = lines;
+            textWidth = width;
+            composedScale = RuntimeEnv.GUIScale;
+            composedFrameWidth = capi.Render.FrameWidth;
+            composedFrameHeight = capi.Render.FrameHeight;
+            SingleComposer?.Dispose();
+
+            ElementBounds textBounds = ElementBounds.Fixed(0, 0, width, 20 * lines);
+
+            ElementBounds bgBounds = ElementBounds.Fill.WithFixedPadding(8);
+            bgBounds.BothSizing = ElementSizing.FitToChildren;
+            bgBounds.WithChildren(textBounds);
+
+            ElementBounds dialogBounds = ElementStdBounds.AutosizedMainDialog
+                .WithAlignment(LayoutAlignment(area, customPosition))
+                .WithFixedAlignmentOffset(offsetX, offsetY);
+
+            double[] bgColor = (double[])GuiStyle.DialogDefaultBgColor.Clone();
+            bgColor[3] = 0.5;
+
+            // Non-empty text: the richtext computes its height from the content,
+            // and with "" the background ended up with zero height.
+            SingleComposer = capi.Gui.CreateCompo("tempstormhud", dialogBounds)
+                .AddGameOverlay(bgBounds, bgColor)
+                .BeginChildElements(bgBounds)
+                    .AddRichtext(newText, CairoFont.WhiteSmallText(), textBounds, "text")
+                .EndChildElements()
+                .Compose();
+
+            if (dragging) ApplyDragPosition();
+            else KeepOnScreen();
+        }
+
+        public void SetText(string newText)
+        {
+            int lines = newText.Split("<br>").Length;
+            double width = MeasureWidth(newText);
+            bool resize = width > textWidth || width < textWidth - ShrinkThreshold;
+
+            if (lines != lineCount || resize) ComposeFor(newText, lines, width);
+            else
+            {
+                text = newText;
+                SingleComposer.GetRichtext("text").SetNewText(newText, CairoFont.WhiteSmallText());
+            }
+        }
+    }
+}
