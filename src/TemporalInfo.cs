@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -15,6 +16,7 @@ namespace TempStormHud
         readonly ICoreClientAPI capi;
         ModSystem tempSys;
         ModSystem riftSys;
+        MethodInfo stabilityMethod;
 
         public TemporalInfo(ICoreClientAPI capi)
         {
@@ -67,6 +69,32 @@ namespace TempStormHud
 
             double nextDays = Convert.ToDouble(Get(data, "nextStormTotalDays"));
             return L("storm-upcoming", strength, FormatTime(nextDays - now, hoursPerDay));
+        }
+
+        // Temporal stability of the place where the player is: 0-150%
+        // (SystemTemporalStability.GetTemporalStability, lowered during a storm).
+        public string BuildStabilityLine()
+        {
+            if (tempSys == null) return null;
+            // With stability off the game returns a constant 200%.
+            if (capi.World.Config?.GetBool("temporalStability", true) == false) return null;
+
+            var plr = capi.World.Player?.Entity;
+            if (plr == null) return null;
+
+            stabilityMethod ??= tempSys.GetType().GetMethod("GetTemporalStability",
+                new[] { typeof(double), typeof(double), typeof(double) });
+            if (stabilityMethod == null) return null;
+
+            double here = Convert.ToDouble(stabilityMethod.Invoke(tempSys, new object[] { plr.Pos.X, plr.Pos.Y, plr.Pos.Z }));
+
+            // Next to a rift the game lowers it further for the player
+            // (EntityBehaviorTemporalStabilityAffected.stabilityOffset, set by the client's rift renderer).
+            object offset = Get(plr.GetBehavior("temporalstabilityaffected"), "stabilityOffset");
+            if (offset != null) here += Convert.ToDouble(offset);
+
+            int percent = (int)Math.Round(Math.Clamp(here, 0, 1.5) * 100);
+            return L("stability", percent.ToString(Culture));
         }
 
         static string Strength(string s) => s switch

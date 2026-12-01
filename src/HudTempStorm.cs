@@ -13,6 +13,9 @@ namespace TempStormHud
         // The box narrows only when the text gets this much shorter, so it doesn't
         // twitch (e.g. at the right edge) every time a digit of the countdown changes.
         const double ShrinkThreshold = 30;
+        // Height of one text line, and the space above and below the separator line.
+        const double LineHeight = 20;
+        const double SeparatorGap = 5;
 
         public override string ToggleKeyCombinationCode => null;
 
@@ -24,11 +27,14 @@ namespace TempStormHud
             EnumDialogArea.LeftBottom, EnumDialogArea.CenterBottom, EnumDialogArea.RightBottom
         };
 
+        // Two text blocks: the main lines and, below a separator line, an optional bottom block.
         int lineCount;
+        int bottomLineCount;
         double textWidth;
         float composedScale;
         int composedFrameWidth, composedFrameHeight;
         string text = "Temporal Storm HUD";
+        string bottomText;
 
         // Placement: anchored to a screen area, shifted by an offset in GUI units.
         EnumDialogArea area;
@@ -48,7 +54,7 @@ namespace TempStormHud
         public HudTempStorm(ICoreClientAPI capi, EnumDialogArea area, double? offX, double? offY) : base(capi)
         {
             SetPlacementFields(area, offX, offY);
-            ComposeFor(text, 1, MeasureWidth(text));
+            ComposeFor(text, null, MeasureWidth(text));
         }
 
         // Null offsets = a preset position with the default margin.
@@ -74,7 +80,7 @@ namespace TempStormHud
         public void SetPlacement(EnumDialogArea newArea, double? offX, double? offY)
         {
             SetPlacementFields(newArea, offX, offY);
-            ComposeFor(text, lineCount, textWidth);
+            ComposeFor(text, bottomText, textWidth);
         }
 
         // Text width doesn't scale exactly with the GUI scale (e.g. at a smaller scale
@@ -88,7 +94,7 @@ namespace TempStormHud
                 || capi.Render.FrameWidth != composedFrameWidth
                 || capi.Render.FrameHeight != composedFrameHeight)
             {
-                ComposeFor(text, lineCount, MeasureWidth(text));
+                ComposeFor(text, bottomText, MeasureWidth(Combined(text, bottomText)));
             }
         }
 
@@ -288,23 +294,39 @@ namespace TempStormHud
             }
         }
 
+        static int CountLines(string vtml) => vtml == null ? 0 : vtml.Split("<br>").Length;
+
+        static string Combined(string top, string bottom) => bottom == null ? top : top + "<br>" + bottom;
+
         // The background only fits the text when composing, so the HUD is rebuilt
         // whenever the number of lines, the needed width or the position changes.
-        void ComposeFor(string newText, int lines, double width)
+        void ComposeFor(string newText, string newBottom, double width)
         {
             text = newText;
-            lineCount = lines;
+            bottomText = newBottom;
+            lineCount = CountLines(newText);
+            bottomLineCount = CountLines(newBottom);
             textWidth = width;
             composedScale = RuntimeEnv.GUIScale;
             composedFrameWidth = capi.Render.FrameWidth;
             composedFrameHeight = capi.Render.FrameHeight;
             SingleComposer?.Dispose();
 
-            ElementBounds textBounds = ElementBounds.Fixed(0, 0, width, 20 * lines);
+            ElementBounds textBounds = ElementBounds.Fixed(0, 0, width, LineHeight * lineCount);
 
             ElementBounds bgBounds = ElementBounds.Fill.WithFixedPadding(8);
             bgBounds.BothSizing = ElementSizing.FitToChildren;
             bgBounds.WithChildren(textBounds);
+
+            ElementBounds separatorBounds = null;
+            ElementBounds bottomBounds = null;
+            if (newBottom != null)
+            {
+                double separatorY = LineHeight * lineCount + SeparatorGap;
+                separatorBounds = ElementBounds.Fixed(0, separatorY, width, 1);
+                bottomBounds = ElementBounds.Fixed(0, separatorY + 1 + SeparatorGap, width, LineHeight * bottomLineCount);
+                bgBounds.WithChildren(separatorBounds, bottomBounds);
+            }
 
             ElementBounds dialogBounds = ElementStdBounds.AutosizedMainDialog
                 .WithAlignment(LayoutAlignment(area, customPosition))
@@ -315,10 +337,17 @@ namespace TempStormHud
 
             // Non-empty text: the richtext computes its height from the content,
             // and with "" the background ended up with zero height.
-            SingleComposer = capi.Gui.CreateCompo("tempstormhud", dialogBounds)
+            GuiComposer composer = capi.Gui.CreateCompo("tempstormhud", dialogBounds)
                 .AddGameOverlay(bgBounds, bgColor)
                 .BeginChildElements(bgBounds)
-                    .AddRichtext(newText, CairoFont.WhiteSmallText(), textBounds, "text")
+                    .AddRichtext(newText, CairoFont.WhiteSmallText(), textBounds, "text");
+            if (newBottom != null)
+            {
+                composer
+                    .AddStaticCustomDraw(separatorBounds, DrawSeparator)
+                    .AddRichtext(newBottom, CairoFont.WhiteSmallText(), bottomBounds, "bottomtext");
+            }
+            SingleComposer = composer
                 .EndChildElements()
                 .Compose();
 
@@ -326,17 +355,30 @@ namespace TempStormHud
             else KeepOnScreen();
         }
 
-        public void SetText(string newText)
+        // A thin, semi-transparent line across the text width.
+        static void DrawSeparator(Cairo.Context ctx, Cairo.ImageSurface surface, ElementBounds b)
         {
-            int lines = newText.Split("<br>").Length;
-            double width = MeasureWidth(newText);
+            ctx.SetSourceRGBA(1, 1, 1, 0.3);
+            ctx.Rectangle(b.drawX, b.drawY, b.InnerWidth, Math.Max(1, Math.Round(b.InnerHeight)));
+            ctx.Fill();
+        }
+
+        // bottom = null: no separator line and no bottom block.
+        public void SetText(string newText, string newBottom)
+        {
+            double width = MeasureWidth(Combined(newText, newBottom));
             bool resize = width > textWidth || width < textWidth - ShrinkThreshold;
 
-            if (lines != lineCount || resize) ComposeFor(newText, lines, width);
+            if (CountLines(newText) != lineCount || CountLines(newBottom) != bottomLineCount || resize)
+            {
+                ComposeFor(newText, newBottom, width);
+            }
             else
             {
                 text = newText;
+                bottomText = newBottom;
                 SingleComposer.GetRichtext("text").SetNewText(newText, CairoFont.WhiteSmallText());
+                if (newBottom != null) SingleComposer.GetRichtext("bottomtext").SetNewText(newBottom, CairoFont.WhiteSmallText());
             }
         }
     }

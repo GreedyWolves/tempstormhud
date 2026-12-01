@@ -11,8 +11,11 @@ namespace TempStormHud
     public class TempStormHudConfig
     {
         // 2: OffsetX/OffsetY added (custom position set by dragging the HUD).
-        public int ConfigVersion = 2;
+        // 3: ShowStability and ShowPrecipitation added (missing in older files = true).
+        public int ConfigVersion = 3;
         public bool ShowHud = true;
+        public bool ShowStability = true;
+        public bool ShowPrecipitation = true;
         // EnumDialogArea name: the screen edge/corner the HUD is anchored to.
         public string Position = "LeftTop";
         // Custom position: offset from the anchor in GUI units (ElementBounds.fixedOffsetX/Y).
@@ -38,6 +41,7 @@ namespace TempStormHud
 
         ICoreClientAPI capi;
         TemporalInfo temporal;
+        PrecipitationForecast precipitation;
         HudTempStorm hud;
         GuiDialogTempStormHudSettings settings;
         string lastText;
@@ -54,6 +58,7 @@ namespace TempStormHud
             LoadConfig();
 
             temporal = new TemporalInfo(api);
+            precipitation = new PrecipitationForecast(api);
             hud = new HudTempStorm(api, Position, Config.OffsetX, Config.OffsetY);
             settings = new GuiDialogTempStormHudSettings(api, this);
             // The HUD can be dragged only while the settings window is open.
@@ -106,7 +111,7 @@ namespace TempStormHud
                 Config.OffsetY = null;
                 Position = ParseArea(Config.Position, Positions);
             }
-            Config.ConfigVersion = 2;
+            Config.ConfigVersion = 3;
         }
 
         static bool IsUsable(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
@@ -140,6 +145,22 @@ namespace TempStormHud
             Update(0);
         }
 
+        public void SetShowStability(bool show)
+        {
+            if (Config.ShowStability == show) return;
+            Config.ShowStability = show;
+            SaveConfig();
+            Update(0);
+        }
+
+        public void SetShowPrecipitation(bool show)
+        {
+            if (Config.ShowPrecipitation == show) return;
+            Config.ShowPrecipitation = show;
+            SaveConfig();
+            Update(0);
+        }
+
         // A preset from the list: anchored to that edge/corner with the default margin.
         public void SetPosition(EnumDialogArea area)
         {
@@ -169,16 +190,24 @@ namespace TempStormHud
         {
             temporal.FindSystems();
 
-            string text = null;
+            // Two blocks: the temporal lines, then (below a thin line) the precipitation forecast.
+            string top = null;
+            string bottom = null;
             if (Config.ShowHud && capi.World?.Calendar != null)
             {
-                string storm = temporal.BuildStormLine();
-                string rift = temporal.BuildRiftLine();
-                if (storm != null && rift != null) text = storm + "<br><br>" + rift;
-                else text = storm ?? rift;
+                top = JoinLines(
+                    temporal.BuildStormLine(),
+                    temporal.BuildRiftLine(),
+                    Config.ShowStability ? temporal.BuildStabilityLine() : null);
+                if (Config.ShowPrecipitation) bottom = precipitation.BuildLine();
+                if (top == null)
+                {
+                    top = bottom;
+                    bottom = null;
+                }
             }
 
-            if (text == null)
+            if (top == null)
             {
                 if (hud.IsOpened()) hud.TryClose();
                 return;
@@ -186,11 +215,23 @@ namespace TempStormHud
 
             if (!hud.IsOpened()) hud.TryOpen();
             hud.CheckLayout();
+            string text = bottom == null ? top : top + "\n" + bottom;
             if (text != lastText)
             {
-                hud.SetText(text);
+                hud.SetText(top, bottom);
                 lastText = text;
             }
+        }
+
+        static string JoinLines(params string[] lines)
+        {
+            string result = null;
+            foreach (string line in lines)
+            {
+                if (line == null) continue;
+                result = result == null ? line : result + "<br>" + line;
+            }
+            return result;
         }
 
         // Text and formatting helpers shared by the HUD lines.
