@@ -12,17 +12,35 @@ namespace TempStormHud
     {
         // 2: OffsetX/OffsetY added (custom position set by dragging the HUD).
         // 3: ShowStability and ShowPrecipitation added (missing in older files = true).
-        public int ConfigVersion = 3;
+        // 4: ShowStorm, ShowRifts, SeparateFields and the positions of the separate fields added.
+        public int ConfigVersion = 4;
         public bool ShowHud = true;
+        public bool ShowStorm = true;
+        public bool ShowRifts = true;
         public bool ShowStability = true;
         public bool ShowPrecipitation = true;
-        // EnumDialogArea name: the screen edge/corner the HUD is anchored to.
+        // false: one field (weather on top, temporal lines below a thin line);
+        // true: a weather field and a temporal field, each with its own position.
+        public bool SeparateFields;
+
+        // Position of the combined field: an EnumDialogArea name (the screen edge/corner
+        // it is anchored to) and, for a custom position set by dragging, the offset from
+        // that anchor in GUI units (ElementBounds.fixedOffsetX/Y). Both offsets null =
+        // a preset position with the default margin.
         public string Position = "LeftTop";
-        // Custom position: offset from the anchor in GUI units (ElementBounds.fixedOffsetX/Y).
-        // Both null = a preset position with the default margin.
         public double? OffsetX;
         public double? OffsetY;
+
+        // The same for the separate fields. Set from the combined field when the fields are separated.
+        public string WeatherPosition;
+        public double? WeatherOffsetX;
+        public double? WeatherOffsetY;
+        public string TemporalPosition;
+        public double? TemporalOffsetX;
+        public double? TemporalOffsetY;
     }
+
+    public enum HudField { Combined, Weather, Temporal }
 
     public class TempStormHudSystem : ModSystem
     {
@@ -30,6 +48,8 @@ namespace TempStormHud
         const string Domain = "tempstormhud:";
         const string ConfigFile = "tempstormhud.json";
         public const string HotkeyCode = "tempstormhud";
+        // Space between two separate fields stacked at the same position (GUI units).
+        const double StackGap = 5;
 
         // Positions offered in the settings dialog (bottom center is taken by the hotbar).
         public static readonly EnumDialogArea[] Positions =
@@ -42,13 +62,12 @@ namespace TempStormHud
         ICoreClientAPI capi;
         TemporalInfo temporal;
         PrecipitationForecast precipitation;
-        HudTempStorm hud;
+        // Indexed by HudField.
+        readonly HudTempStorm[] huds = new HudTempStorm[3];
+        readonly EnumDialogArea[] areas = new EnumDialogArea[3];
         GuiDialogTempStormHudSettings settings;
-        string lastText;
 
         public TempStormHudConfig Config { get; private set; }
-        public EnumDialogArea Position { get; private set; } = EnumDialogArea.LeftTop;
-        public bool IsCustomPosition => Config.OffsetX.HasValue && Config.OffsetY.HasValue;
 
         public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Client;
 
@@ -59,11 +78,17 @@ namespace TempStormHud
 
             temporal = new TemporalInfo(api);
             precipitation = new PrecipitationForecast(api);
-            hud = new HudTempStorm(api, Position, Config.OffsetX, Config.OffsetY);
             settings = new GuiDialogTempStormHudSettings(api, this);
-            // The HUD can be dragged only while the settings window is open.
-            hud.CanDrag = () => settings.IsOpened();
-            hud.OnDragged = SetCustomPosition;
+
+            foreach (HudField field in Enum.GetValues(typeof(HudField)))
+            {
+                GetOffsets(field, out double? offX, out double? offY);
+                var hud = new HudTempStorm(api, "tempstormhud-" + field.ToString().ToLowerInvariant(), areas[(int)field], offX, offY);
+                // A field can be dragged only while the settings window is open.
+                hud.CanDrag = () => settings.IsOpened();
+                hud.OnDragged = (area, x, y) => SetCustomPosition(field, area, x, y);
+                huds[(int)field] = hud;
+            }
 
             // The hotkey code stays "tempstormhud" so players keep their key bindings.
             api.Input.RegisterHotKey(HotkeyCode, L("hotkey-settings"),
@@ -97,21 +122,33 @@ namespace TempStormHud
                 SaveConfig();
             }
 
-            // Custom position: any of the 9 anchors plus valid offsets. Otherwise a preset
-            // from the list (an unknown name falls back to LeftTop).
-            EnumDialogArea anchor = ParseArea(Config.Position, HudTempStorm.Anchors);
-            bool knownAnchor = anchor.ToString() == Config.Position;
-            if (IsCustomPosition && knownAnchor && IsUsable(Config.OffsetX.Value) && IsUsable(Config.OffsetY.Value))
+            areas[(int)HudField.Combined] = CheckPlacement(ref Config.Position, ref Config.OffsetX, ref Config.OffsetY);
+
+            // Older files have no positions for the separate fields: they start where the combined field is.
+            if (Config.WeatherPosition == null) CopyCombinedPlacement(HudField.Weather);
+            if (Config.TemporalPosition == null) CopyCombinedPlacement(HudField.Temporal);
+            areas[(int)HudField.Weather] = CheckPlacement(ref Config.WeatherPosition, ref Config.WeatherOffsetX, ref Config.WeatherOffsetY);
+            areas[(int)HudField.Temporal] = CheckPlacement(ref Config.TemporalPosition, ref Config.TemporalOffsetX, ref Config.TemporalOffsetY);
+
+            Config.ConfigVersion = 4;
+        }
+
+        // Custom position: any of the 9 anchors plus valid offsets. Otherwise a preset
+        // from the list (an unknown name falls back to LeftTop).
+        static EnumDialogArea CheckPlacement(ref string position, ref double? offX, ref double? offY)
+        {
+            EnumDialogArea anchor = ParseArea(position, HudTempStorm.Anchors);
+            if (offX.HasValue && offY.HasValue && anchor.ToString() == position
+                && IsUsable(offX.Value) && IsUsable(offY.Value))
             {
-                Position = anchor;
+                return anchor;
             }
-            else
-            {
-                Config.OffsetX = null;
-                Config.OffsetY = null;
-                Position = ParseArea(Config.Position, Positions);
-            }
-            Config.ConfigVersion = 3;
+
+            offX = null;
+            offY = null;
+            EnumDialogArea area = ParseArea(position, Positions);
+            position = area.ToString();
+            return area;
         }
 
         static bool IsUsable(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
@@ -137,51 +174,111 @@ namespace TempStormHud
             return EnumDialogArea.LeftTop;
         }
 
-        public void SetShowHud(bool show)
+        // Position of a field, as stored in the config.
+
+        public EnumDialogArea GetArea(HudField field) => areas[(int)field];
+
+        public bool IsCustomPosition(HudField field)
         {
-            if (Config.ShowHud == show) return;
-            Config.ShowHud = show;
+            GetOffsets(field, out double? offX, out double? offY);
+            return offX.HasValue && offY.HasValue;
+        }
+
+        void GetOffsets(HudField field, out double? offX, out double? offY)
+        {
+            switch (field)
+            {
+                case HudField.Weather: offX = Config.WeatherOffsetX; offY = Config.WeatherOffsetY; break;
+                case HudField.Temporal: offX = Config.TemporalOffsetX; offY = Config.TemporalOffsetY; break;
+                default: offX = Config.OffsetX; offY = Config.OffsetY; break;
+            }
+        }
+
+        void StorePlacement(HudField field, EnumDialogArea area, double? offX, double? offY)
+        {
+            areas[(int)field] = area;
+            switch (field)
+            {
+                case HudField.Weather:
+                    Config.WeatherPosition = area.ToString(); Config.WeatherOffsetX = offX; Config.WeatherOffsetY = offY;
+                    break;
+                case HudField.Temporal:
+                    Config.TemporalPosition = area.ToString(); Config.TemporalOffsetX = offX; Config.TemporalOffsetY = offY;
+                    break;
+                default:
+                    Config.Position = area.ToString(); Config.OffsetX = offX; Config.OffsetY = offY;
+                    break;
+            }
+        }
+
+        void CopyCombinedPlacement(HudField field)
+        {
+            StorePlacement(field, ParseArea(Config.Position, HudTempStorm.Anchors), Config.OffsetX, Config.OffsetY);
+        }
+
+        bool SamePlacement(HudField a, HudField b)
+        {
+            GetOffsets(a, out double? ax, out double? ay);
+            GetOffsets(b, out double? bx, out double? by);
+            return areas[(int)a] == areas[(int)b] && ax == bx && ay == by;
+        }
+
+        // Settings changed in the dialog: saved and applied right away.
+
+        public void SetShowHud(bool show) => SetOption(ref Config.ShowHud, show);
+        public void SetShowStorm(bool show) => SetOption(ref Config.ShowStorm, show);
+        public void SetShowRifts(bool show) => SetOption(ref Config.ShowRifts, show);
+        public void SetShowStability(bool show) => SetOption(ref Config.ShowStability, show);
+        public void SetShowPrecipitation(bool show) => SetOption(ref Config.ShowPrecipitation, show);
+
+        void SetOption(ref bool option, bool value)
+        {
+            if (option == value) return;
+            option = value;
             SaveConfig();
             Update(0);
         }
 
-        public void SetShowStability(bool show)
+        // Separating starts both fields at the position of the combined field, so they stay
+        // where they were (stacked, see ApplyStack). Joining goes back to the combined field's
+        // own position, which separating doesn't change.
+        public void SetSeparateFields(bool separate)
         {
-            if (Config.ShowStability == show) return;
-            Config.ShowStability = show;
+            if (Config.SeparateFields == separate) return;
+            Config.SeparateFields = separate;
+            if (separate)
+            {
+                foreach (HudField field in new[] { HudField.Weather, HudField.Temporal })
+                {
+                    CopyCombinedPlacement(field);
+                    GetOffsets(field, out double? offX, out double? offY);
+                    huds[(int)field].SetPlacement(areas[(int)field], offX, offY);
+                }
+            }
             SaveConfig();
             Update(0);
-        }
-
-        public void SetShowPrecipitation(bool show)
-        {
-            if (Config.ShowPrecipitation == show) return;
-            Config.ShowPrecipitation = show;
-            SaveConfig();
-            Update(0);
+            // Recomposed (the position lists move between the tabs) after the switch's own
+            // click handling has finished, not from inside it.
+            capi.Event.EnqueueMainThreadTask(settings.Refresh, "tempstormhud-settings");
         }
 
         // A preset from the list: anchored to that edge/corner with the default margin.
-        public void SetPosition(EnumDialogArea area)
+        public void SetPosition(HudField field, EnumDialogArea area)
         {
             if (Array.IndexOf(Positions, area) < 0) return;
-            if (area == Position && !IsCustomPosition) return;
-            Position = area;
-            Config.Position = area.ToString();
-            Config.OffsetX = null;
-            Config.OffsetY = null;
+            if (area == areas[(int)field] && !IsCustomPosition(field)) return;
+            StorePlacement(field, area, null, null);
             SaveConfig();
-            hud.SetPlacement(area, null, null);
+            huds[(int)field].SetPlacement(area, null, null);
+            Update(0);
         }
 
-        // After dragging: the HUD reports the nearest anchor and its offset from it.
-        void SetCustomPosition(EnumDialogArea area, double offsetX, double offsetY)
+        // After dragging: the field reports the nearest anchor and its offset from it.
+        void SetCustomPosition(HudField field, EnumDialogArea area, double offsetX, double offsetY)
         {
-            Position = area;
-            Config.Position = area.ToString();
-            Config.OffsetX = offsetX;
-            Config.OffsetY = offsetY;
+            StorePlacement(field, area, offsetX, offsetY);
             SaveConfig();
+            Update(0);
             // Recomposed so the position list shows "Custom".
             if (settings.IsOpened()) settings.Refresh();
         }
@@ -190,23 +287,37 @@ namespace TempStormHud
         {
             temporal.FindSystems();
 
-            // Two blocks: the temporal lines, then (below a thin line) the precipitation forecast.
-            string top = null;
-            string bottom = null;
+            string weather = null;
+            string temporalLines = null;
             if (Config.ShowHud && capi.World?.Calendar != null)
             {
-                top = JoinLines(
-                    temporal.BuildStormLine(),
-                    temporal.BuildRiftLine(),
+                temporalLines = JoinLines(
+                    Config.ShowStorm ? temporal.BuildStormLine() : null,
+                    Config.ShowRifts ? temporal.BuildRiftLine() : null,
                     Config.ShowStability ? temporal.BuildStabilityLine() : null);
-                if (Config.ShowPrecipitation) bottom = precipitation.BuildLine();
-                if (top == null)
-                {
-                    top = bottom;
-                    bottom = null;
-                }
+                if (Config.ShowPrecipitation) weather = precipitation.BuildLine();
             }
 
+            if (!Config.SeparateFields)
+            {
+                // Weather on top, the temporal lines below a thin line; either one alone without the line.
+                Show(HudField.Combined, weather ?? temporalLines, weather != null ? temporalLines : null);
+                Show(HudField.Weather, null, null);
+                Show(HudField.Temporal, null, null);
+            }
+            else
+            {
+                Show(HudField.Combined, null, null);
+                Show(HudField.Weather, weather, null);
+                Show(HudField.Temporal, temporalLines, null);
+                ApplyStack();
+            }
+        }
+
+        // top = null: the field is hidden.
+        void Show(HudField field, string top, string bottom)
+        {
+            HudTempStorm hud = huds[(int)field];
             if (top == null)
             {
                 if (hud.IsOpened()) hud.TryClose();
@@ -215,13 +326,50 @@ namespace TempStormHud
 
             if (!hud.IsOpened()) hud.TryOpen();
             hud.CheckLayout();
-            string text = bottom == null ? top : top + "\n" + bottom;
-            if (text != lastText)
-            {
-                hud.SetText(top, bottom);
-                lastText = text;
-            }
+            hud.SetText(top, bottom);
         }
+
+        // Two separate fields with the same position (e.g. right after separating, or the same
+        // preset chosen for both) are laid out like the combined field: weather on top, the
+        // temporal field right below, together taking the place the combined field would.
+        // Only computed from the fields' sizes; a field is recomposed only when its shift changes.
+        void ApplyStack()
+        {
+            HudTempStorm weatherHud = huds[(int)HudField.Weather];
+            HudTempStorm temporalHud = huds[(int)HudField.Temporal];
+            double weatherShift = 0;
+            double temporalShift = 0;
+            bool weatherFixed = false;
+
+            if (weatherHud.IsOpened() && temporalHud.IsOpened() && SamePlacement(HudField.Weather, HudField.Temporal))
+            {
+                double hW = weatherHud.Height;
+                double hT = temporalHud.Height;
+                switch (VerticalPart(areas[(int)HudField.Weather]))
+                {
+                    case 0: // top: weather keeps the top edge
+                        temporalShift = hW + StackGap;
+                        break;
+                    case 2: // bottom: the temporal field keeps the bottom edge
+                        weatherShift = -(hT + StackGap);
+                        break;
+                    default: // middle: both around the common center
+                        double total = hW + StackGap + hT;
+                        weatherShift = (hW - total) / 2;
+                        temporalShift = (hW + StackGap) / 2;
+                        break;
+                }
+                // The vanilla coordinates box places itself below the first opened GUI aligned
+                // RightTop: only the lower field keeps that alignment, so the box goes below both.
+                weatherFixed = areas[(int)HudField.Weather] == EnumDialogArea.RightTop;
+            }
+
+            weatherHud.SetStack(weatherShift, weatherFixed);
+            temporalHud.SetStack(temporalShift, false);
+        }
+
+        // 0 = top, 1 = middle, 2 = bottom row of the 3x3 anchor grid.
+        static int VerticalPart(EnumDialogArea area) => Array.IndexOf(HudTempStorm.Anchors, area) / 3;
 
         static string JoinLines(params string[] lines)
         {
@@ -288,8 +436,11 @@ namespace TempStormHud
         {
             settings?.TryClose();
             settings?.Dispose();
-            hud?.TryClose();
-            hud?.Dispose();
+            foreach (HudTempStorm hud in huds)
+            {
+                hud?.TryClose();
+                hud?.Dispose();
+            }
             base.Dispose();
         }
     }

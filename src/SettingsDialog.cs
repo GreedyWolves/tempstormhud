@@ -1,12 +1,33 @@
 using System;
+using System.Collections.Generic;
 using Vintagestory.API.Client;
 
 namespace TempStormHud
 {
     // Settings window, opened with the mod's hotkey. Every change is saved and applied right away.
+    // Three tabs: general, temporal lines, weather lines.
     public class GuiDialogTempStormHudSettings : GuiDialog
     {
+        const int TabGeneral = 0;
+        const int TabTemporal = 1;
+        const int TabWeather = 2;
+        // Rows of controls per tab; the window keeps the same size on every tab.
+        const int MaxRows = 4;
+
+        const double LabelWidth = 230;
+        const double ControlX = 240;
+        const double ControlWidth = 220;
+        const double RowHeight = 30;
+        const double RowGap = 15;
+        const double TabHeight = 25;
+
         readonly TempStormHudSystem system;
+        int currentTab = TabGeneral;
+
+        // Filled while composing: bounds to fit the background to, switch values to set afterwards.
+        ElementBounds bgBounds;
+        double rowsTop;
+        readonly List<(string key, bool value)> switchValues = new();
 
         // Lets the focused dialog close itself on the same hotkey (GuiDialog.OnKeyDown).
         public override string ToggleKeyCombinationCode => TempStormHudSystem.HotkeyCode;
@@ -25,7 +46,7 @@ namespace TempStormHud
 
         static string L(string key, params object[] args) => TempStormHudSystem.L(key, args);
 
-        // Shows the current settings again (e.g. "Custom" after the HUD was dragged).
+        // Shows the current settings again (e.g. "Custom" after a field was dragged).
         public void Refresh()
         {
             if (IsOpened()) Compose();
@@ -33,48 +54,107 @@ namespace TempStormHud
 
         void Compose()
         {
-            const double labelWidth = 230;
-            const double controlX = 240;
-            const double controlWidth = 220;
-            const double rowHeight = 30;
-            const double rowGap = 15;
+            TempStormHudConfig config = system.Config;
+            double width = ControlX + ControlWidth;
 
-            double y = GuiStyle.TitleBarHeight + 10;
-            ElementBounds showLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
-            ElementBounds showSwitchBounds = ElementBounds.Fixed(controlX, y, rowHeight, rowHeight);
+            double tabsTop = GuiStyle.TitleBarHeight + 5;
+            rowsTop = tabsTop + TabHeight + 15;
+            double hintTop = rowsTop + MaxRows * (RowHeight + RowGap);
 
-            y += rowHeight + rowGap;
-            ElementBounds stabilityLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
-            ElementBounds stabilitySwitchBounds = ElementBounds.Fixed(controlX, y, rowHeight, rowHeight);
-
-            y += rowHeight + rowGap;
-            ElementBounds precipLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
-            ElementBounds precipSwitchBounds = ElementBounds.Fixed(controlX, y, rowHeight, rowHeight);
-
-            y += rowHeight + rowGap;
-            ElementBounds positionLabelBounds = ElementBounds.Fixed(0, y + 5, labelWidth, rowHeight);
-            ElementBounds positionBounds = ElementBounds.Fixed(controlX, y, controlWidth, rowHeight);
-
-            y += rowHeight + rowGap;
-            ElementBounds hintBounds = ElementBounds.Fixed(0, y, controlX + controlWidth, 20);
-
-            y += 20 + rowGap + 10;
-            // Left side, so the expanded position list doesn't cover it.
-            ElementBounds closeBounds = ElementBounds.Fixed(0, y, 0, 0)
+            ElementBounds tabBounds = ElementBounds.Fixed(0, tabsTop, width, TabHeight);
+            ElementBounds hintBounds = ElementBounds.Fixed(0, hintTop, width, 20);
+            // Left side, so an expanded position list doesn't cover it.
+            ElementBounds closeBounds = ElementBounds.Fixed(0, hintTop + 20 + RowGap + 10, 0, 0)
                 .WithFixedPadding(10, 2);
 
-            ElementBounds bgBounds = ElementBounds.Fill.WithFixedPadding(GuiStyle.ElementToDialogPadding);
+            bgBounds = ElementBounds.Fill.WithFixedPadding(GuiStyle.ElementToDialogPadding);
             bgBounds.BothSizing = ElementSizing.FitToChildren;
-            bgBounds.WithChildren(showLabelBounds, showSwitchBounds, stabilityLabelBounds, stabilitySwitchBounds,
-                precipLabelBounds, precipSwitchBounds, positionLabelBounds, positionBounds, hintBounds, closeBounds);
+            bgBounds.WithChildren(tabBounds, hintBounds, closeBounds);
 
             ElementBounds dialogBounds = ElementStdBounds.AutosizedMainDialog
                 .WithAlignment(EnumDialogArea.CenterMiddle);
 
-            // The presets, plus "Custom" while the HUD has a dragged position
-            // (choosing a preset goes back to it with the default margin).
+            GuiTab[] tabs =
+            {
+                new GuiTab { Name = L("settings-tab-general"), DataInt = TabGeneral },
+                new GuiTab { Name = L("settings-tab-temporal"), DataInt = TabTemporal },
+                new GuiTab { Name = L("settings-tab-weather"), DataInt = TabWeather }
+            };
+            // The same fonts as the game's character creation tabs.
+            CairoFont tabFont = CairoFont.WhiteSmallText().WithWeight(Cairo.FontWeight.Bold);
+
+            switchValues.Clear();
+            SingleComposer?.Dispose();
+            GuiComposer composer = capi.Gui.CreateCompo("tempstormhud-settings", dialogBounds)
+                .AddShadedDialogBG(bgBounds)
+                .AddDialogTitleBar(L("settings-title"), () => TryClose())
+                .BeginChildElements(bgBounds)
+                    .AddHorizontalTabs(tabs, tabBounds, OnTabClicked, tabFont, tabFont, "tabs");
+
+            int row = 0;
+            switch (currentTab)
+            {
+                case TabTemporal:
+                    AddSwitchRow(composer, row++, "settings-show-storm", system.SetShowStorm, "showstorm", config.ShowStorm);
+                    AddSwitchRow(composer, row++, "settings-show-rifts", system.SetShowRifts, "showrifts", config.ShowRifts);
+                    AddSwitchRow(composer, row++, "settings-show-stability", system.SetShowStability, "showstability", config.ShowStability);
+                    if (config.SeparateFields) AddPositionRow(composer, row++, HudField.Temporal);
+                    break;
+
+                case TabWeather:
+                    AddSwitchRow(composer, row++, "settings-show-precipitation", system.SetShowPrecipitation, "showprecipitation", config.ShowPrecipitation);
+                    if (config.SeparateFields) AddPositionRow(composer, row++, HudField.Weather);
+                    break;
+
+                default:
+                    AddSwitchRow(composer, row++, "settings-show", system.SetShowHud, "showhud", config.ShowHud);
+                    AddSwitchRow(composer, row++, "settings-separate", system.SetSeparateFields, "separate", config.SeparateFields);
+                    if (!config.SeparateFields) AddPositionRow(composer, row++, HudField.Combined);
+                    break;
+            }
+
+            SingleComposer = composer
+                    .AddStaticText(L("settings-drag-hint"), CairoFont.WhiteSmallText(), hintBounds)
+                    .AddSmallButton(L("settings-close"), () => TryClose(), closeBounds)
+                .EndChildElements()
+                .Compose();
+
+            SingleComposer.GetHorizontalTabs("tabs").activeElement = currentTab;
+            foreach (var (key, value) in switchValues) SingleComposer.GetSwitch(key).SetValue(value);
+        }
+
+        void OnTabClicked(int tab)
+        {
+            currentTab = tab;
+            Compose();
+        }
+
+        ElementBounds LabelBounds(int row) => ElementBounds.Fixed(0, rowsTop + row * (RowHeight + RowGap) + 5, LabelWidth, RowHeight);
+
+        double RowY(int row) => rowsTop + row * (RowHeight + RowGap);
+
+        void AddSwitchRow(GuiComposer composer, int row, string labelKey, Action<bool> onToggle, string key, bool value)
+        {
+            ElementBounds labelBounds = LabelBounds(row);
+            ElementBounds switchBounds = ElementBounds.Fixed(ControlX, RowY(row), RowHeight, RowHeight);
+            bgBounds.WithChildren(labelBounds, switchBounds);
+
+            composer
+                .AddStaticText(L(labelKey), CairoFont.WhiteSmallText(), labelBounds)
+                .AddSwitch(onToggle, switchBounds, key);
+            switchValues.Add((key, value));
+        }
+
+        // The presets, plus "Custom" while the field has a dragged position
+        // (choosing a preset goes back to it with the default margin).
+        void AddPositionRow(GuiComposer composer, int row, HudField field)
+        {
+            ElementBounds labelBounds = LabelBounds(row);
+            ElementBounds listBounds = ElementBounds.Fixed(ControlX, RowY(row), ControlWidth, RowHeight);
+            bgBounds.WithChildren(labelBounds, listBounds);
+
             EnumDialogArea[] positions = TempStormHudSystem.Positions;
-            bool custom = system.IsCustomPosition;
+            bool custom = system.IsCustomPosition(field);
             int count = positions.Length + (custom ? 1 : 0);
             string[] values = new string[count];
             string[] names = new string[count];
@@ -92,37 +172,20 @@ namespace TempStormHud
             }
             else
             {
-                selected = Math.Max(0, Array.IndexOf(positions, system.Position));
+                selected = Math.Max(0, Array.IndexOf(positions, system.GetArea(field)));
             }
 
-            SingleComposer?.Dispose();
-            SingleComposer = capi.Gui.CreateCompo("tempstormhud-settings", dialogBounds)
-                .AddShadedDialogBG(bgBounds)
-                .AddDialogTitleBar(L("settings-title"), () => TryClose())
-                .BeginChildElements(bgBounds)
-                    .AddStaticText(L("settings-show"), CairoFont.WhiteSmallText(), showLabelBounds)
-                    .AddSwitch(system.SetShowHud, showSwitchBounds, "showhud")
-                    .AddStaticText(L("settings-show-stability"), CairoFont.WhiteSmallText(), stabilityLabelBounds)
-                    .AddSwitch(system.SetShowStability, stabilitySwitchBounds, "showstability")
-                    .AddStaticText(L("settings-show-precipitation"), CairoFont.WhiteSmallText(), precipLabelBounds)
-                    .AddSwitch(system.SetShowPrecipitation, precipSwitchBounds, "showprecipitation")
-                    .AddStaticText(L("settings-position"), CairoFont.WhiteSmallText(), positionLabelBounds)
-                    .AddDropDown(values, names, selected, OnPositionChanged, positionBounds, "position")
-                    .AddStaticText(L("settings-drag-hint"), CairoFont.WhiteSmallText(), hintBounds)
-                    .AddSmallButton(L("settings-close"), () => TryClose(), closeBounds)
-                .EndChildElements()
-                .Compose();
-
-            SingleComposer.GetSwitch("showhud").SetValue(system.Config.ShowHud);
-            SingleComposer.GetSwitch("showstability").SetValue(system.Config.ShowStability);
-            SingleComposer.GetSwitch("showprecipitation").SetValue(system.Config.ShowPrecipitation);
+            composer
+                .AddStaticText(L("settings-position"), CairoFont.WhiteSmallText(), labelBounds)
+                .AddDropDown(values, names, selected, (code, on) => OnPositionChanged(field, code, on),
+                    listBounds, "position-" + field.ToString().ToLowerInvariant());
         }
 
-        void OnPositionChanged(string code, bool selected)
+        void OnPositionChanged(HudField field, string code, bool selected)
         {
             if (!selected) return;
             // "Custom" is not an EnumDialogArea name, so selecting it changes nothing.
-            if (Enum.TryParse(code, out EnumDialogArea area)) system.SetPosition(area);
+            if (Enum.TryParse(code, out EnumDialogArea area)) system.SetPosition(field, area);
         }
     }
 }
