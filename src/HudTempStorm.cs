@@ -5,6 +5,8 @@ using Vintagestory.API.Config;
 
 namespace TempStormHud
 {
+    // One HUD field: a text block and, below a thin line, an optional second block.
+    // Used for the combined field and for each of the separate fields.
     public class HudTempStorm : HudElement
     {
         const double Margin = 10;
@@ -36,10 +38,16 @@ namespace TempStormHud
         string text = "Temporal Storm HUD";
         string bottomText;
 
+        readonly string composerName;
+
         // Placement: anchored to a screen area, shifted by an offset in GUI units.
         EnumDialogArea area;
         double offsetX, offsetY;
         bool customPosition;
+        // Set while two separate fields share a position: extra vertical shift (GUI units),
+        // and whether a top-right field must not take the vanilla coordinates box along.
+        double stackShiftY;
+        bool stackAvoidCoordinates;
 
         // Dragging. Allowed only while CanDrag() is true (the settings window is open:
         // the mouse cursor is free then, and nothing gets moved by accident in normal play).
@@ -51,8 +59,9 @@ namespace TempStormHud
 
         static double Scale => RuntimeEnv.GUIScale > 0 ? RuntimeEnv.GUIScale : 1;
 
-        public HudTempStorm(ICoreClientAPI capi, EnumDialogArea area, double? offX, double? offY) : base(capi)
+        public HudTempStorm(ICoreClientAPI capi, string composerName, EnumDialogArea area, double? offX, double? offY) : base(capi)
         {
+            this.composerName = composerName;
             SetPlacementFields(area, offX, offY);
             ComposeFor(text, null, MeasureWidth(text));
         }
@@ -62,6 +71,9 @@ namespace TempStormHud
         {
             area = newArea;
             customPosition = offX.HasValue && offY.HasValue;
+            // A new position: the stacking is worked out again on the next update.
+            stackShiftY = 0;
+            stackAvoidCoordinates = false;
             offsetX = offX ?? OffsetX(newArea);
             offsetY = offY ?? OffsetY(newArea);
         }
@@ -81,6 +93,18 @@ namespace TempStormHud
         {
             SetPlacementFields(newArea, offX, offY);
             ComposeFor(text, bottomText, textWidth);
+        }
+
+        // Height of the whole field in GUI units (background included).
+        public double Height => SingleComposer == null ? 0 : SingleComposer.Bounds.OuterHeight / Scale;
+
+        // Stacking with the other separate field; recomposes only when something changed.
+        public void SetStack(double shiftY, bool avoidCoordinates)
+        {
+            if (shiftY == stackShiftY && avoidCoordinates == stackAvoidCoordinates) return;
+            stackShiftY = shiftY;
+            stackAvoidCoordinates = avoidCoordinates;
+            if (!dragging) ComposeFor(text, bottomText, textWidth);
         }
 
         // Text width doesn't scale exactly with the GUI scale (e.g. at a smaller scale
@@ -329,15 +353,15 @@ namespace TempStormHud
             }
 
             ElementBounds dialogBounds = ElementStdBounds.AutosizedMainDialog
-                .WithAlignment(LayoutAlignment(area, customPosition))
-                .WithFixedAlignmentOffset(offsetX, offsetY);
+                .WithAlignment(LayoutAlignment(area, customPosition || stackAvoidCoordinates))
+                .WithFixedAlignmentOffset(offsetX, offsetY + stackShiftY);
 
             double[] bgColor = (double[])GuiStyle.DialogDefaultBgColor.Clone();
             bgColor[3] = 0.5;
 
             // Non-empty text: the richtext computes its height from the content,
             // and with "" the background ended up with zero height.
-            GuiComposer composer = capi.Gui.CreateCompo("tempstormhud", dialogBounds)
+            GuiComposer composer = capi.Gui.CreateCompo(composerName, dialogBounds)
                 .AddGameOverlay(bgBounds, bgColor)
                 .BeginChildElements(bgBounds)
                     .AddRichtext(newText, CairoFont.WhiteSmallText(), textBounds, "text");
@@ -366,6 +390,7 @@ namespace TempStormHud
         // bottom = null: no separator line and no bottom block.
         public void SetText(string newText, string newBottom)
         {
+            if (newText == text && newBottom == bottomText) return;
             double width = MeasureWidth(Combined(newText, newBottom));
             bool resize = width > textWidth || width < textWidth - ShrinkThreshold;
 
