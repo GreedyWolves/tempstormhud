@@ -26,9 +26,9 @@ All times are in-game time.
 | | |
 |---|---|
 | **Before a storm** | |
-| ![HUD close-up: temporal storm in 3.2 days, low rift activity](docs/tempstormhud-scr01.jpg) | ![HUD in the top-left corner of the game screen before a storm](docs/tempstormhud-scr02.jpg) |
-| **During a storm** | |
-| ![HUD close-up: temporal storm still active for 5 h 30 min](docs/tempstormhud-scr03.jpg) | ![HUD in the top-left corner of the game screen during a storm](docs/tempstormhud-scr05.jpg) |
+| ![HUD close-up: precipitation ends in 9 h 49 min, heavy temporal storm in 3.2 days, calm rift activity, temporal stability 150%](docs/tempstormhud-scr02.jpg) | ![HUD in the top-left corner of the game screen on a rainy day](docs/tempstormhud-scr01.jpg) |
+| **During a storm** | **Separate fields** |
+| ![HUD close-up during a storm: still active for 6 h 27 min, temporal stability 4%](docs/tempstormhud-scr03.jpg) | ![Weather and temporal fields placed separately, with the settings window open on the Temporal tab](docs/tempstormhud-scr04.jpg) |
 
 ## Languages
 
