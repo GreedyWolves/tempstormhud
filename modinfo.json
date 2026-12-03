@@ -1,10 +1,10 @@
 {
   "type": "code",
   "modid": "tempstormhud",
-  "name": "Temporal Storm HUD",
+  "name": "Weather & Temporal Storm Forecast",
   "authors": ["cavi"],
-  "description": "Persistent HUD showing the time until the next temporal storm and the current rift activity. Client-side only.",
-  "version": "1.7.0",
+  "description": "Persistent HUD with the in-game date and time, temperature, precipitation forecast and wind, the time until the next temporal storm, rift activity and temporal stability. Client-side only.",
+  "version": "1.8.0",
   "side": "Client",
   "requiredOnClient": true,
   "requiredOnServer": false,

@@ -12,7 +12,7 @@ namespace TempStormHud
         const int TabTemporal = 1;
         const int TabWeather = 2;
         // Rows of controls per tab; the window keeps the same size on every tab.
-        const int MaxRows = 4;
+        const int MaxRows = 6;
 
         const double LabelWidth = 230;
         const double ControlX = 240;
@@ -20,6 +20,11 @@ namespace TempStormHud
         const double RowHeight = 30;
         const double RowGap = 15;
         const double TabHeight = 25;
+        // A second switch in a row (°F next to "Show temperature"): gap after the first switch, label width.
+        const double InlineGap = 30;
+        const double InlineLabelWidth = 35;
+        // Left edge of the drag hint, which is right-aligned next to the close button.
+        const double HintX = 100;
 
         readonly TempStormHudSystem system;
         int currentTab = TabGeneral;
@@ -59,17 +64,21 @@ namespace TempStormHud
 
             double tabsTop = GuiStyle.TitleBarHeight + 5;
             rowsTop = tabsTop + TabHeight + 15;
-            double hintTop = rowsTop + MaxRows * (RowHeight + RowGap);
+            // Footer below the rows: a line, then the close button with the drag hint on the same row.
+            double footerLineY = rowsTop + MaxRows * (RowHeight + RowGap) - 5;
+            double footerTop = footerLineY + 1 + 10;
 
             ElementBounds tabBounds = ElementBounds.Fixed(0, tabsTop, width, TabHeight);
-            ElementBounds hintBounds = ElementBounds.Fixed(0, hintTop, width, 20);
+            ElementBounds tabLineBounds = LineBounds(tabsTop + TabHeight + 7, width);
+            ElementBounds footerLineBounds = LineBounds(footerLineY, width);
             // Left side, so an expanded position list doesn't cover it.
-            ElementBounds closeBounds = ElementBounds.Fixed(0, hintTop + 20 + RowGap + 10, 0, 0)
+            ElementBounds closeBounds = ElementBounds.Fixed(0, footerTop, 0, 0)
                 .WithFixedPadding(10, 2);
+            ElementBounds hintBounds = ElementBounds.Fixed(HintX, footerTop + 2, width - HintX, 20);
 
             bgBounds = ElementBounds.Fill.WithFixedPadding(GuiStyle.ElementToDialogPadding);
             bgBounds.BothSizing = ElementSizing.FitToChildren;
-            bgBounds.WithChildren(tabBounds, hintBounds, closeBounds);
+            bgBounds.WithChildren(tabBounds, tabLineBounds, footerLineBounds, closeBounds, hintBounds);
 
             ElementBounds dialogBounds = ElementStdBounds.AutosizedMainDialog
                 .WithAlignment(EnumDialogArea.CenterMiddle);
@@ -89,7 +98,8 @@ namespace TempStormHud
                 .AddShadedDialogBG(bgBounds)
                 .AddDialogTitleBar(L("settings-title"), () => TryClose())
                 .BeginChildElements(bgBounds)
-                    .AddHorizontalTabs(tabs, tabBounds, OnTabClicked, tabFont, tabFont, "tabs");
+                    .AddHorizontalTabs(tabs, tabBounds, OnTabClicked, tabFont, tabFont, "tabs")
+                    .AddStaticCustomDraw(tabLineBounds, HudTempStorm.DrawSeparator);
 
             int row = 0;
             switch (currentTab)
@@ -102,7 +112,12 @@ namespace TempStormHud
                     break;
 
                 case TabWeather:
+                    AddSwitchRow(composer, row++, "settings-show-date", system.SetShowDate, "showdate", config.ShowDate);
+                    AddSwitchRow(composer, row, "settings-show-temperature", system.SetShowTemperature, "showtemperature", config.ShowTemperature);
+                    AddInlineSwitch(composer, row++, "settings-fahrenheit", system.SetFahrenheit, "fahrenheit", config.Fahrenheit);
+                    AddSwitchRow(composer, row++, "settings-show-sun", system.SetShowSun, "showsun", config.ShowSun);
                     AddSwitchRow(composer, row++, "settings-show-precipitation", system.SetShowPrecipitation, "showprecipitation", config.ShowPrecipitation);
+                    AddSwitchRow(composer, row++, "settings-show-wind", system.SetShowWind, "showwind", config.ShowWind);
                     if (config.SeparateFields) AddPositionRow(composer, row++, HudField.Weather);
                     break;
 
@@ -114,8 +129,9 @@ namespace TempStormHud
             }
 
             SingleComposer = composer
-                    .AddStaticText(L("settings-drag-hint"), CairoFont.WhiteSmallText(), hintBounds)
+                    .AddStaticCustomDraw(footerLineBounds, HudTempStorm.DrawSeparator)
                     .AddSmallButton(L("settings-close"), () => TryClose(), closeBounds)
+                    .AddStaticText(L("settings-drag-hint"), CairoFont.WhiteSmallText(), EnumTextOrientation.Right, hintBounds)
                 .EndChildElements()
                 .Compose();
 
@@ -133,10 +149,26 @@ namespace TempStormHud
 
         double RowY(int row) => rowsTop + row * (RowHeight + RowGap);
 
+        static ElementBounds LineBounds(double y, double width) => ElementBounds.Fixed(0, y, width, 1);
+
         void AddSwitchRow(GuiComposer composer, int row, string labelKey, Action<bool> onToggle, string key, bool value)
         {
             ElementBounds labelBounds = LabelBounds(row);
             ElementBounds switchBounds = ElementBounds.Fixed(ControlX, RowY(row), RowHeight, RowHeight);
+            bgBounds.WithChildren(labelBounds, switchBounds);
+
+            composer
+                .AddStaticText(L(labelKey), CairoFont.WhiteSmallText(), labelBounds)
+                .AddSwitch(onToggle, switchBounds, key);
+            switchValues.Add((key, value));
+        }
+
+        // A second, short switch in the same row, to the right of the row's own switch (e.g. "°F").
+        void AddInlineSwitch(GuiComposer composer, int row, string labelKey, Action<bool> onToggle, string key, bool value)
+        {
+            double labelX = ControlX + RowHeight + InlineGap;
+            ElementBounds labelBounds = ElementBounds.Fixed(labelX, RowY(row) + 5, InlineLabelWidth, RowHeight);
+            ElementBounds switchBounds = ElementBounds.Fixed(labelX + InlineLabelWidth, RowY(row), RowHeight, RowHeight);
             bgBounds.WithChildren(labelBounds, switchBounds);
 
             composer
@@ -152,6 +184,14 @@ namespace TempStormHud
             ElementBounds labelBounds = LabelBounds(row);
             ElementBounds listBounds = ElementBounds.Fixed(ControlX, RowY(row), ControlWidth, RowHeight);
             bgBounds.WithChildren(labelBounds, listBounds);
+
+            // A line between the switches above and the position, in the middle of the row gap.
+            if (row > 0)
+            {
+                ElementBounds lineBounds = LineBounds(RowY(row) - RowGap / 2, ControlX + ControlWidth);
+                bgBounds.WithChildren(lineBounds);
+                composer.AddStaticCustomDraw(lineBounds, HudTempStorm.DrawSeparator);
+            }
 
             EnumDialogArea[] positions = TempStormHudSystem.Positions;
             bool custom = system.IsCustomPosition(field);

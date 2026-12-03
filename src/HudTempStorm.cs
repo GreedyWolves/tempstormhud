@@ -364,12 +364,12 @@ namespace TempStormHud
             GuiComposer composer = capi.Gui.CreateCompo(composerName, dialogBounds)
                 .AddGameOverlay(bgBounds, bgColor)
                 .BeginChildElements(bgBounds)
-                    .AddRichtext(newText, CairoFont.WhiteSmallText(), textBounds, "text");
+                    .AddRichtext(Richtextify(newText), textBounds, "text");
             if (newBottom != null)
             {
                 composer
                     .AddStaticCustomDraw(separatorBounds, DrawSeparator)
-                    .AddRichtext(newBottom, CairoFont.WhiteSmallText(), bottomBounds, "bottomtext");
+                    .AddRichtext(Richtextify(newBottom), bottomBounds, "bottomtext");
             }
             SingleComposer = composer
                 .EndChildElements()
@@ -379,8 +379,8 @@ namespace TempStormHud
             else KeepOnScreen();
         }
 
-        // A thin, semi-transparent line across the text width.
-        static void DrawSeparator(Cairo.Context ctx, Cairo.ImageSurface surface, ElementBounds b)
+        // A thin, semi-transparent line across the bounds' width (also used by the settings window).
+        internal static void DrawSeparator(Cairo.Context ctx, Cairo.ImageSurface surface, ElementBounds b)
         {
             ctx.SetSourceRGBA(1, 1, 1, 0.3);
             ctx.Rectangle(b.drawX, b.drawY, b.InnerWidth, Math.Max(1, Math.Round(b.InnerHeight)));
@@ -402,9 +402,36 @@ namespace TempStormHud
             {
                 text = newText;
                 bottomText = newBottom;
-                SingleComposer.GetRichtext("text").SetNewText(newText, CairoFont.WhiteSmallText());
-                if (newBottom != null) SingleComposer.GetRichtext("bottomtext").SetNewText(newBottom, CairoFont.WhiteSmallText());
+                SetRichtext("text", newText);
+                if (newBottom != null) SetRichtext("bottomtext", newBottom);
             }
+        }
+
+        // The game draws an SVG icon (<icon path=...>) at 0.7 of the font size, its bottom 2 px
+        // below the baseline (IconComponent.sizeMulSvg, ComposeElements). The sun icon was too
+        // small, so it is drawn larger; it grows upwards. The icon's width in the line stays
+        // the font size, so the measured width (MeasureWidth) doesn't change.
+        const double IconSize = 0.9;
+
+        RichTextComponentBase[] Richtextify(string vtml)
+        {
+            RichTextComponentBase[] comps = VtmlUtil.Richtextify(capi, vtml, CairoFont.WhiteSmallText());
+            foreach (RichTextComponentBase comp in comps)
+            {
+                if (comp is IconComponent icon) icon.sizeMulSvg = IconSize;
+            }
+            return comps;
+        }
+
+        // As GuiElementRichtext.SetNewText(vtml, font), which disposes the old components first.
+        void SetRichtext(string key, string vtml)
+        {
+            GuiElementRichtext element = SingleComposer.GetRichtext(key);
+            if (element.Components != null)
+            {
+                foreach (RichTextComponentBase comp in element.Components) comp?.Dispose();
+            }
+            element.SetNewText(Richtextify(vtml));
         }
     }
 }
