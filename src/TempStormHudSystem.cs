@@ -4,6 +4,7 @@ using System.Reflection;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.API.MathTools;
 
 namespace TempStormHud
 {
@@ -13,12 +14,19 @@ namespace TempStormHud
         // 2: OffsetX/OffsetY added (custom position set by dragging the HUD).
         // 3: ShowStability and ShowPrecipitation added (missing in older files = true).
         // 4: ShowStorm, ShowRifts, SeparateFields and the positions of the separate fields added.
-        public int ConfigVersion = 4;
+        // 5: ShowDate, ShowTemperature, ShowSun and ShowWind added (missing in older files = true),
+        //    Fahrenheit added (missing = false: degrees Celsius, as the game shows them).
+        public int ConfigVersion = 5;
         public bool ShowHud = true;
         public bool ShowStorm = true;
         public bool ShowRifts = true;
         public bool ShowStability = true;
+        public bool ShowDate = true;
+        public bool ShowTemperature = true;
+        public bool Fahrenheit;
+        public bool ShowSun = true;
         public bool ShowPrecipitation = true;
+        public bool ShowWind = true;
         // false: one field (weather on top, temporal lines below a thin line);
         // true: a weather field and a temporal field, each with its own position.
         public bool SeparateFields;
@@ -61,6 +69,8 @@ namespace TempStormHud
 
         ICoreClientAPI capi;
         TemporalInfo temporal;
+        WeatherInfo weatherInfo;
+        SunForecast sun;
         PrecipitationForecast precipitation;
         // Indexed by HudField.
         readonly HudTempStorm[] huds = new HudTempStorm[3];
@@ -77,6 +87,8 @@ namespace TempStormHud
             LoadConfig();
 
             temporal = new TemporalInfo(api);
+            weatherInfo = new WeatherInfo(api);
+            sun = new SunForecast(api);
             precipitation = new PrecipitationForecast(api);
             settings = new GuiDialogTempStormHudSettings(api, this);
 
@@ -91,8 +103,11 @@ namespace TempStormHud
             }
 
             // The hotkey code stays "tempstormhud" so players keep their key bindings.
+            // Default Ctrl+L (until 1.7.0 Ctrl+Shift+T): no Shift, which is sneak and gets the player
+            // off a boat, and a letter the game doesn't use alone, so holding Ctrl to sprint never
+            // turns a vanilla key into this one.
             api.Input.RegisterHotKey(HotkeyCode, L("hotkey-settings"),
-                GlKeys.T, HotkeyType.GUIOrOtherControls, ctrlPressed: true, shiftPressed: true);
+                GlKeys.L, HotkeyType.GUIOrOtherControls, ctrlPressed: true);
             api.Input.SetHotKeyHandler(HotkeyCode, _ =>
             {
                 settings.Toggle();
@@ -130,7 +145,7 @@ namespace TempStormHud
             areas[(int)HudField.Weather] = CheckPlacement(ref Config.WeatherPosition, ref Config.WeatherOffsetX, ref Config.WeatherOffsetY);
             areas[(int)HudField.Temporal] = CheckPlacement(ref Config.TemporalPosition, ref Config.TemporalOffsetX, ref Config.TemporalOffsetY);
 
-            Config.ConfigVersion = 4;
+            Config.ConfigVersion = 5;
         }
 
         // Custom position: any of the 9 anchors plus valid offsets. Otherwise a preset
@@ -229,7 +244,12 @@ namespace TempStormHud
         public void SetShowStorm(bool show) => SetOption(ref Config.ShowStorm, show);
         public void SetShowRifts(bool show) => SetOption(ref Config.ShowRifts, show);
         public void SetShowStability(bool show) => SetOption(ref Config.ShowStability, show);
+        public void SetShowDate(bool show) => SetOption(ref Config.ShowDate, show);
+        public void SetShowTemperature(bool show) => SetOption(ref Config.ShowTemperature, show);
+        public void SetFahrenheit(bool on) => SetOption(ref Config.Fahrenheit, on);
+        public void SetShowSun(bool show) => SetOption(ref Config.ShowSun, show);
         public void SetShowPrecipitation(bool show) => SetOption(ref Config.ShowPrecipitation, show);
+        public void SetShowWind(bool show) => SetOption(ref Config.ShowWind, show);
 
         void SetOption(ref bool option, bool value)
         {
@@ -295,7 +315,7 @@ namespace TempStormHud
                     Config.ShowStorm ? temporal.BuildStormLine() : null,
                     Config.ShowRifts ? temporal.BuildRiftLine() : null,
                     Config.ShowStability ? temporal.BuildStabilityLine() : null);
-                if (Config.ShowPrecipitation) weather = precipitation.BuildLine();
+                weather = BuildWeatherLines();
             }
 
             if (!Config.SeparateFields)
@@ -312,6 +332,25 @@ namespace TempStormHud
                 Show(HudField.Temporal, temporalLines, null);
                 ApplyStack();
             }
+        }
+
+        // Date, temperature and sunrise/sunset in one line; precipitation forecast; wind.
+        string BuildWeatherLines()
+        {
+            // One climate lookup per tick for both the temperature and the precipitation.
+            ClimateCondition conds = null;
+            BlockPos pos = capi.World.Player?.Entity?.Pos.AsBlockPos;
+            if (pos != null && (Config.ShowTemperature || Config.ShowPrecipitation))
+            {
+                conds = capi.World.BlockAccessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
+            }
+            // Read before the forecast makes its own lookups.
+            float? temperature = Config.ShowTemperature && conds != null ? conds.Temperature : null;
+
+            return JoinLines(
+                weatherInfo.BuildHeaderLine(Config.ShowDate, temperature, Config.Fahrenheit, Config.ShowSun ? sun.BuildPart() : null),
+                Config.ShowPrecipitation ? precipitation.BuildLine(conds) : null,
+                Config.ShowWind ? weatherInfo.BuildWindLine() : null);
         }
 
         // top = null: the field is hidden.

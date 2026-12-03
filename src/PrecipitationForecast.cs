@@ -52,8 +52,9 @@ namespace TempStormHud
             this.capi = capi;
         }
 
-        // Called once per tick (1 s) while the line is shown. Returns the line or null.
-        public string BuildLine()
+        // Called once per tick (1 s) while the line is shown, with the climate at the player's
+        // position (GetClimateAt, NowValues). Returns the line or null.
+        public string BuildLine(ClimateCondition conds)
         {
             weatherSys ??= capi.ModLoader.GetModSystem("Vintagestory.GameContent.WeatherSystemClient");
             var plr = capi.World.Player?.Entity;
@@ -70,9 +71,8 @@ namespace TempStormHud
             double z = plr.Pos.Z;
             TrackStill(x, z);
 
-            BlockPos pos = plr.Pos.AsBlockPos;
-            ClimateCondition conds = capi.World.BlockAccessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
             if (conds == null) return null;
+            BlockPos pos = plr.Pos.AsBlockPos;
 
             bool raining = conds.Rainfall > RainThreshold;
             double now = capi.World.Calendar.TotalDays;
