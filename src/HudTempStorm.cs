@@ -122,12 +122,39 @@ namespace TempStormHud
             }
         }
 
+        // The game passes mouse events to the GUIs one by one, in its own order rather than the
+        // drawing order (GuiManager), until one marks them handled, and GuiDialog's own handlers
+        // mark every event over a composer as handled. Up to 1.8.0 the HUD took the clicks meant
+        // for the game's settings menu (Esc) above it (seen in the game's interaction log).
+        // So the HUD gets mouse events only while it can be dragged (settings window open, or a
+        // drag in progress), never calls the base handlers (it has nothing to click) and doesn't
+        // start a drag under an opened dialog.
+        public override bool ShouldReceiveMouseEvents() => dragging || (CanDrag != null && CanDrag() && IsOpened());
+
+        // capi.OpenedGuis (IEnumerable<object>), not capi.Gui.OpenedGuis: that one is a List<>,
+        // and the game's mod compiler has no reference to System.Collections (CS0012).
+        internal static bool IsUnderDialog(ICoreClientAPI capi, int x, int y)
+        {
+            foreach (object gui in capi.OpenedGuis)
+            {
+                if (!(gui is GuiDialog dialog) || dialog.DialogType == EnumDialogType.HUD) continue;
+                foreach (GuiComposer composer in dialog.Composers.Values)
+                {
+                    if (composer.Bounds.PointInside(x, y)) return true;
+                }
+            }
+            return false;
+        }
+
+        public override void OnMouseWheel(MouseWheelEventArgs args) { }
+
         // Mouse handling follows the game's own dialog dragging (GuiElementDialogTitleBar):
         // switch the bounds to a fixed position, move it by the mouse delta / GUI scale.
         public override void OnMouseDown(MouseEvent args)
         {
             if (!args.Handled && args.Button == EnumMouseButton.Left && CanDrag != null && CanDrag()
-                && SingleComposer != null && SingleComposer.Bounds.PointInside(args.X, args.Y))
+                && SingleComposer != null && SingleComposer.Bounds.PointInside(args.X, args.Y)
+                && !IsUnderDialog(capi, args.X, args.Y))
             {
                 ElementBounds b = SingleComposer.Bounds;
                 dragging = true;
@@ -139,7 +166,6 @@ namespace TempStormHud
                 args.Handled = true;
                 return;
             }
-            base.OnMouseDown(args);
         }
 
         public override void OnMouseMove(MouseEvent args)
@@ -154,7 +180,6 @@ namespace TempStormHud
                 args.Handled = true;
                 return;
             }
-            base.OnMouseMove(args);
         }
 
         public override void OnMouseUp(MouseEvent args)
@@ -166,7 +191,6 @@ namespace TempStormHud
                 FinishDrag();
                 return;
             }
-            base.OnMouseUp(args);
         }
 
         // Puts the HUD's top-left corner at dragX/dragY, kept inside the window.
