@@ -152,7 +152,7 @@ namespace TempStormHud
         // from the list (an unknown name falls back to LeftTop).
         static EnumDialogArea CheckPlacement(ref string position, ref double? offX, ref double? offY)
         {
-            EnumDialogArea anchor = ParseArea(position, HudTempStorm.Anchors);
+            EnumDialogArea anchor = ParseArea(position, DraggableHud.Anchors);
             if (offX.HasValue && offY.HasValue && anchor.ToString() == position
                 && IsUsable(offX.Value) && IsUsable(offY.Value))
             {
@@ -228,7 +228,7 @@ namespace TempStormHud
 
         void CopyCombinedPlacement(HudField field)
         {
-            StorePlacement(field, ParseArea(Config.Position, HudTempStorm.Anchors), Config.OffsetX, Config.OffsetY);
+            StorePlacement(field, ParseArea(Config.Position, DraggableHud.Anchors), Config.OffsetX, Config.OffsetY);
         }
 
         bool SamePlacement(HudField a, HudField b)
@@ -311,11 +311,15 @@ namespace TempStormHud
             string temporalLines = null;
             if (Config.ShowHud && capi.World?.Calendar != null)
             {
+                HudData data = ReadData();
                 temporalLines = JoinLines(
-                    Config.ShowStorm ? temporal.BuildStormLine() : null,
-                    Config.ShowRifts ? temporal.BuildRiftLine() : null,
-                    Config.ShowStability ? temporal.BuildStabilityLine() : null);
-                weather = BuildWeatherLines();
+                    temporal.StormLine(data.Storm),
+                    TemporalInfo.RiftLine(data.Rifts),
+                    TemporalInfo.StabilityLine(data.Stability));
+                weather = JoinLines(
+                    WeatherInfo.HeaderLine(data, Config.Fahrenheit),
+                    PrecipitationForecast.Line(data.Precipitation),
+                    WeatherInfo.WindLine(data.Wind));
             }
 
             if (!Config.SeparateFields)
@@ -334,9 +338,12 @@ namespace TempStormHud
             }
         }
 
-        // Date, temperature and sunrise/sunset in one line; precipitation forecast; wind.
-        string BuildWeatherLines()
+        // Everything the HUD shows, read once per tick. Parts switched off are not read at all
+        // (the forecasts scan only while shown).
+        HudData ReadData()
         {
+            var data = new HudData();
+
             // One climate lookup per tick for both the temperature and the precipitation.
             ClimateCondition conds = null;
             BlockPos pos = capi.World.Player?.Entity?.Pos.AsBlockPos;
@@ -345,12 +352,16 @@ namespace TempStormHud
                 conds = capi.World.BlockAccessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
             }
             // Read before the forecast makes its own lookups.
-            float? temperature = Config.ShowTemperature && conds != null ? conds.Temperature : null;
+            data.Temperature = Config.ShowTemperature && conds != null ? conds.Temperature : null;
 
-            return JoinLines(
-                weatherInfo.BuildHeaderLine(Config.ShowDate, temperature, Config.Fahrenheit, Config.ShowSun ? sun.BuildPart() : null),
-                Config.ShowPrecipitation ? precipitation.BuildLine(conds) : null,
-                Config.ShowWind ? weatherInfo.BuildWindLine() : null);
+            if (Config.ShowDate) data.Date = weatherInfo.ReadDate();
+            if (Config.ShowSun) data.Sun = sun.Read();
+            if (Config.ShowPrecipitation) data.Precipitation = precipitation.Read(conds);
+            if (Config.ShowWind) data.Wind = weatherInfo.ReadWind();
+            if (Config.ShowStorm) data.Storm = temporal.ReadStorm();
+            if (Config.ShowRifts) data.Rifts = temporal.ReadRifts();
+            if (Config.ShowStability) data.Stability = temporal.ReadStability();
+            return data;
         }
 
         // top = null: the field is hidden.
@@ -408,7 +419,7 @@ namespace TempStormHud
         }
 
         // 0 = top, 1 = middle, 2 = bottom row of the 3x3 anchor grid.
-        static int VerticalPart(EnumDialogArea area) => Array.IndexOf(HudTempStorm.Anchors, area) / 3;
+        static int VerticalPart(EnumDialogArea area) => Array.IndexOf(DraggableHud.Anchors, area) / 3;
 
         static string JoinLines(params string[] lines)
         {

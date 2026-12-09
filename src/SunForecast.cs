@@ -32,15 +32,24 @@ namespace TempStormHud
         double scanTotalDays;
         double scanZ;
         long lastScanMs = -MinScanIntervalMs;
-        string lastPart;
+        SunState last;
 
         public SunForecast(ICoreClientAPI capi)
         {
             this.capi = capi;
         }
 
-        // Called once per tick (1 s) while shown. An icon and the time, or null.
-        public string BuildPart()
+        // The part of the date line: an icon and the time.
+        public static string SunPart(SunState sun)
+        {
+            if (sun == null) return null;
+            string icon = sun.Day ? "sunset" : "sunrise";
+            string time = double.IsNaN(sun.Clock) ? "—" : WeatherInfo.FormatClock(sun.Clock);
+            return "<icon path=\"tempstormhud:icons/" + icon + ".svg\"></icon> <strong>" + time + "</strong>";
+        }
+
+        // Called once per tick (1 s) while shown. Null = nothing to show.
+        public SunState Read()
         {
             var plr = capi.World.Player?.Entity;
             if (plr == null) return null;
@@ -57,7 +66,7 @@ namespace TempStormHud
             if (!hasForecast)
             {
                 // Keep the last value until a new forecast is allowed.
-                if (capi.ElapsedMilliseconds - lastScanMs < MinScanIntervalMs) return lastPart;
+                if (capi.ElapsedMilliseconds - lastScanMs < MinScanIntervalMs) return last;
 
                 Scan(pos, now, hoursPerDay, day);
                 hasForecast = true;
@@ -67,11 +76,11 @@ namespace TempStormHud
                 lastScanMs = capi.ElapsedMilliseconds;
             }
 
-            string icon = forecastDay ? "sunset" : "sunrise";
-            string time = double.IsNaN(changeTotalDays)
-                ? "—"
-                : WeatherInfo.FormatClock((changeTotalDays - Math.Floor(changeTotalDays)) * hoursPerDay);
-            return lastPart = "<icon path=\"tempstormhud:icons/" + icon + ".svg\"></icon> <strong>" + time + "</strong>";
+            return last = new SunState
+            {
+                Day = forecastDay,
+                Clock = double.IsNaN(changeTotalDays) ? double.NaN : (changeTotalDays - Math.Floor(changeTotalDays)) * hoursPerDay
+            };
         }
 
         bool StillValid(bool day, double now, double z, float hoursPerDay)

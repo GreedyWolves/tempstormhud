@@ -42,7 +42,7 @@ namespace TempStormHud
         double scanDaysOffset;
         double scanX, scanZ;
         long lastScanMs = -MinScanIntervalMs;
-        string lastLine;
+        PrecipState last;
 
         double stillX, stillZ;
         int stillTicks;
@@ -52,9 +52,17 @@ namespace TempStormHud
             this.capi = capi;
         }
 
+        public static string Line(PrecipState precip)
+        {
+            if (precip == null) return null;
+            if (precip.StandStill) return L("precip-stand-still");
+            string when = double.IsNaN(precip.HoursLeft) ? L("time-over-day") : FormatHours(precip.HoursLeft);
+            return L(precip.Raining ? "precip-ends" : "precip-starts", when);
+        }
+
         // Called once per tick (1 s) while the line is shown, with the climate at the player's
-        // position (GetClimateAt, NowValues). Returns the line or null.
-        public string BuildLine(ClimateCondition conds)
+        // position (GetClimateAt, NowValues). Null = nothing to show.
+        public PrecipState Read(ClimateCondition conds)
         {
             weatherSys ??= capi.ModLoader.GetModSystem("Vintagestory.GameContent.WeatherSystemClient");
             var plr = capi.World.Player?.Entity;
@@ -89,9 +97,9 @@ namespace TempStormHud
             if (!hasForecast)
             {
                 // Away from the last forecast: wait until the player stands still.
-                if (movedAway && stillTicks < StillTicksNeeded) return lastLine = L("precip-stand-still");
+                if (movedAway && stillTicks < StillTicksNeeded) return last = new PrecipState { StandStill = true };
                 // Same place, the forecast just ran out: keep the last line until a scan is allowed.
-                if (capi.ElapsedMilliseconds - lastScanMs < MinScanIntervalMs) return lastLine;
+                if (capi.ElapsedMilliseconds - lastScanMs < MinScanIntervalMs) return last;
 
                 Scan(pos, now, hoursPerDay, raining);
                 hasForecast = true;
@@ -104,10 +112,11 @@ namespace TempStormHud
                 lastScanMs = capi.ElapsedMilliseconds;
             }
 
-            string when = double.IsNaN(changeTotalDays)
-                ? L("time-over-day")
-                : FormatHours((changeTotalDays - now) * hoursPerDay);
-            return lastLine = L(forecastRaining ? "precip-ends" : "precip-starts", when);
+            return last = new PrecipState
+            {
+                Raining = forecastRaining,
+                HoursLeft = double.IsNaN(changeTotalDays) ? double.NaN : (changeTotalDays - now) * hoursPerDay
+            };
         }
 
         bool StillValid(bool raining, double now, float hoursPerDay, double daysOffset)

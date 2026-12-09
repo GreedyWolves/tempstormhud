@@ -30,7 +30,7 @@ namespace TempStormHud
             riftSys ??= capi.ModLoader.GetModSystem("Vintagestory.GameContent.ModSystemRiftWeather");
         }
 
-        public string BuildRiftLine()
+        public RiftState ReadRifts()
         {
             // Private field of ModSystemRiftWeather; null until the server sends its packet.
             object pattern = Get(riftSys, "curPattern");
@@ -39,15 +39,23 @@ namespace TempStormHud
             string code = Get(pattern, "Code")?.ToString();
             if (string.IsNullOrEmpty(code)) return null;
 
-            // The game's own translation, with only the first letter lowercased.
-            string level = Lang.Get("rift-activity-" + code);
-            if (level.Length > 0) level = char.ToLower(level[0], Culture) + level.Substring(1);
-
-            double hoursLeft = Convert.ToDouble(Get(pattern, "UntilTotalHours")) - capi.World.Calendar.ElapsedHours;
-            return L("rift-activity", level, FormatHours(hoursLeft));
+            return new RiftState
+            {
+                Code = code,
+                HoursLeft = Convert.ToDouble(Get(pattern, "UntilTotalHours")) - capi.World.Calendar.ElapsedHours
+            };
         }
 
-        public string BuildStormLine()
+        public static string RiftLine(RiftState rifts)
+        {
+            if (rifts == null) return null;
+            // The game's own translation, with only the first letter lowercased.
+            string level = Lang.Get("rift-activity-" + rifts.Code);
+            if (level.Length > 0) level = char.ToLower(level[0], Culture) + level.Substring(1);
+            return L("rift-activity", level, FormatHours(rifts.HoursLeft));
+        }
+
+        public StormState ReadStorm()
         {
             if (tempSys == null) return null;
             if (capi.World.Config?.GetString("temporalStorms") == "off") return null;
@@ -55,25 +63,28 @@ namespace TempStormHud
             object data = Get(tempSys, "StormData");
             if (data == null) return null;
 
-            double now = capi.World.Calendar.TotalDays;
-            float hoursPerDay = capi.World.Calendar.HoursPerDay;
-
             bool active = Convert.ToBoolean(Get(data, "nowStormActive"));
-            string strength = Strength(Get(data, "nextStormStrength")?.ToString());
-
-            if (active)
+            double until = Convert.ToDouble(Get(data, active ? "stormActiveTotalDays" : "nextStormTotalDays"));
+            return new StormState
             {
-                double endDays = Convert.ToDouble(Get(data, "stormActiveTotalDays"));
-                return L("storm-active", strength, FormatTime(endDays - now, hoursPerDay));
-            }
-
-            double nextDays = Convert.ToDouble(Get(data, "nextStormTotalDays"));
-            return L("storm-upcoming", strength, FormatTime(nextDays - now, hoursPerDay));
+                Active = active,
+                Strength = Get(data, "nextStormStrength")?.ToString(),
+                DaysLeft = until - capi.World.Calendar.TotalDays
+            };
         }
+
+        public string StormLine(StormState storm)
+        {
+            if (storm == null) return null;
+            return L(storm.Active ? "storm-active" : "storm-upcoming", Strength(storm.Strength),
+                FormatTime(storm.DaysLeft, capi.World.Calendar.HoursPerDay));
+        }
+
+        public static string StabilityLine(int? percent) => percent.HasValue ? L("stability", percent.Value.ToString(Culture)) : null;
 
         // Temporal stability of the place where the player is: 0-150%
         // (SystemTemporalStability.GetTemporalStability, lowered during a storm).
-        public string BuildStabilityLine()
+        public int? ReadStability()
         {
             if (tempSys == null) return null;
             // With stability off the game returns a constant 200%.
@@ -93,11 +104,10 @@ namespace TempStormHud
             object offset = Get(plr.GetBehavior("temporalstabilityaffected"), "stabilityOffset");
             if (offset != null) here += Convert.ToDouble(offset);
 
-            int percent = (int)Math.Round(Math.Clamp(here, 0, 1.5) * 100);
-            return L("stability", percent.ToString(Culture));
+            return (int)Math.Round(Math.Clamp(here, 0, 1.5) * 100);
         }
 
-        static string Strength(string s) => s switch
+        internal static string Strength(string s) => s switch
         {
             "Light" => L("strength-light"),
             "Medium" => L("strength-medium"),
