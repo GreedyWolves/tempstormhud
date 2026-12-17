@@ -2,7 +2,7 @@
 
 ![Weather & Temporal Storm Forecast – title image with a clock face over a Vintage Story landscape](docs/card.png)
 
-A **Vintage Story 1.22.x** mod, also working with 1.23.0-pre.2 (tested on 1.22.7 and 1.23.0-pre.2). Client-side only, so it also works on other people's servers. Formerly *Temporal Storm HUD* (the mod id `tempstormhud` is unchanged).
+A **Vintage Story 1.22.x** mod, also working with 1.23.0-pre.4 (tested on 1.22.7 and 1.23.0-pre.4). Client-side only, so it also works on other people's servers. Formerly *Temporal Storm HUD* (the mod id `tempstormhud` is unchanged).
 
 Shows a persistent HUD on screen (top-left corner by default, see [Settings](#settings)):
 
@@ -63,7 +63,7 @@ The settings window has three tabs:
 - **General**
   - **Show HUD** – shows or hides the whole HUD.
   - **Separate fields** – off: one field, the weather part on top and the temporal part below a thin line. On: two fields, weather and temporal, each with its own position. When the fields are separated they start exactly where the single field was, one below the other.
-  - **Position** (single field) – top left, top center, top right, middle left, middle right, bottom left or bottom right.
+  - **Position** (single field) – top left, top right, middle left, middle right, bottom left or bottom right.
 - **Temporal** – show or hide the temporal storm, rift activity and temporal stability lines; **Position** of the temporal field (separate fields only).
 - **Weather** – show or hide the date and time, temperature (with a **°F** switch next to it), sunrise and sunset, precipitation forecast (no forecast is computed while it is hidden) and wind lines; **Position** of the weather field (separate fields only).
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using Vintagestory.API.Client;
@@ -16,7 +17,8 @@ namespace TempStormHud
         // 4: ShowStorm, ShowRifts, SeparateFields and the positions of the separate fields added.
         // 5: ShowDate, ShowTemperature, ShowSun and ShowWind added (missing in older files = true),
         //    Fahrenheit added (missing = false: degrees Celsius, as the game shows them).
-        public int ConfigVersion = 5;
+        // 6: Compact, TilesPosition and Tiles added (compact mode).
+        public int ConfigVersion = 6;
         public bool ShowHud = true;
         public bool ShowStorm = true;
         public bool ShowRifts = true;
@@ -46,6 +48,21 @@ namespace TempStormHud
         public string TemporalPosition;
         public double? TemporalOffsetX;
         public double? TemporalOffsetY;
+
+        // Compact mode: the data as tiles instead of text lines (missing = false).
+        public bool Compact;
+        // The corner of the default tile layout ("Arrange tiles"), a preset from the list.
+        public string TilesPosition = "LeftTop";
+        // Tiles dragged to their own position, by name (CompactHud.Names); the others follow the layout.
+        public Dictionary<string, TilePlacement> Tiles = new Dictionary<string, TilePlacement>();
+    }
+
+    // A dragged tile: the anchor (EnumDialogArea name) and the offset from it in GUI units.
+    public class TilePlacement
+    {
+        public string Position;
+        public double? OffsetX;
+        public double? OffsetY;
     }
 
     public enum HudField { Combined, Weather, Temporal }
@@ -59,10 +76,12 @@ namespace TempStormHud
         // Space between two separate fields stacked at the same position (GUI units).
         const double StackGap = 5;
 
-        // Positions offered in the settings dialog (bottom center is taken by the hotbar).
+        // Positions offered in the settings dialog. Not the bottom center (the hotbar) and, since
+        // 1.9.0, not the top center (the game's box with the name of the block looked at); a saved
+        // top center falls back to LeftTop. Dragging there still works (a custom position).
         public static readonly EnumDialogArea[] Positions =
         {
-            EnumDialogArea.LeftTop, EnumDialogArea.CenterTop, EnumDialogArea.RightTop,
+            EnumDialogArea.LeftTop, EnumDialogArea.RightTop,
             EnumDialogArea.LeftMiddle, EnumDialogArea.RightMiddle,
             EnumDialogArea.LeftBottom, EnumDialogArea.RightBottom
         };
@@ -75,9 +94,13 @@ namespace TempStormHud
         // Indexed by HudField.
         readonly HudTempStorm[] huds = new HudTempStorm[3];
         readonly EnumDialogArea[] areas = new EnumDialogArea[3];
+        CompactHud compact;
         GuiDialogTempStormHudSettings settings;
 
         public TempStormHudConfig Config { get; private set; }
+
+        // The corner of the default tile layout.
+        public EnumDialogArea TilesArea { get; private set; }
 
         public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Client;
 
@@ -101,6 +124,7 @@ namespace TempStormHud
                 hud.OnDragged = (area, x, y) => SetCustomPosition(field, area, x, y);
                 huds[(int)field] = hud;
             }
+            compact = new CompactHud(api, this, () => settings.IsOpened());
 
             // The hotkey code stays "tempstormhud" so players keep their key bindings.
             // Default Ctrl+L (until 1.7.0 Ctrl+Shift+T): no Shift, which is sneak and gets the player
@@ -145,7 +169,26 @@ namespace TempStormHud
             areas[(int)HudField.Weather] = CheckPlacement(ref Config.WeatherPosition, ref Config.WeatherOffsetX, ref Config.WeatherOffsetY);
             areas[(int)HudField.Temporal] = CheckPlacement(ref Config.TemporalPosition, ref Config.TemporalOffsetX, ref Config.TemporalOffsetY);
 
-            Config.ConfigVersion = 5;
+            TilesArea = ParseArea(Config.TilesPosition, Positions);
+            Config.TilesPosition = TilesArea.ToString();
+            // Unknown tiles and broken positions dropped: those tiles go back to the layout.
+            var tiles = new Dictionary<string, TilePlacement>();
+            if (Config.Tiles != null)
+            {
+                foreach (var entry in Config.Tiles)
+                {
+                    TilePlacement p = entry.Value;
+                    if (Array.IndexOf(CompactHud.Names, entry.Key) >= 0 && p != null
+                        && p.OffsetX.HasValue && p.OffsetY.HasValue && IsUsable(p.OffsetX.Value) && IsUsable(p.OffsetY.Value)
+                        && ParseArea(p.Position, DraggableHud.Anchors).ToString() == p.Position)
+                    {
+                        tiles[entry.Key] = p;
+                    }
+                }
+            }
+            Config.Tiles = tiles;
+
+            Config.ConfigVersion = 6;
         }
 
         // Custom position: any of the 9 anchors plus valid offsets. Otherwise a preset
@@ -282,6 +325,42 @@ namespace TempStormHud
             capi.Event.EnqueueMainThreadTask(settings.Refresh, "tempstormhud-settings");
         }
 
+        public void SetCompact(bool on)
+        {
+            if (Config.Compact == on) return;
+            Config.Compact = on;
+            SaveConfig();
+            Update(0);
+            // Recomposed (other rows on the General tab) after the switch's own click handling.
+            capi.Event.EnqueueMainThreadTask(settings.Refresh, "tempstormhud-settings");
+        }
+
+        // Tiles dragged to their own position (the "Arrange tiles" list shows "Custom").
+        public bool TilesCustom => Config.Tiles.Count > 0;
+
+        // "Arrange tiles": the default layout in the chosen corner, dragged positions dropped.
+        public void ArrangeTiles(EnumDialogArea area)
+        {
+            if (Array.IndexOf(Positions, area) < 0) return;
+            if (area == TilesArea && !TilesCustom) return;
+            TilesArea = area;
+            Config.TilesPosition = area.ToString();
+            Config.Tiles.Clear();
+            SaveConfig();
+            Update(0);
+            if (settings.IsOpened()) capi.Event.EnqueueMainThreadTask(settings.Refresh, "tempstormhud-settings");
+        }
+
+        // After dragging a tile: the nearest anchor and the offset from it.
+        public void SetTilePosition(string name, EnumDialogArea area, double offsetX, double offsetY)
+        {
+            Config.Tiles[name] = new TilePlacement { Position = area.ToString(), OffsetX = offsetX, OffsetY = offsetY };
+            SaveConfig();
+            Update(0);
+            // Recomposed so the "Arrange tiles" list shows "Custom".
+            if (settings.IsOpened()) settings.Refresh();
+        }
+
         // A preset from the list: anchored to that edge/corner with the default margin.
         public void SetPosition(HudField field, EnumDialogArea area)
         {
@@ -307,11 +386,20 @@ namespace TempStormHud
         {
             temporal.FindSystems();
 
+            HudData data = Config.ShowHud && capi.World?.Calendar != null ? ReadData() : null;
+
+            if (Config.Compact)
+            {
+                foreach (HudField field in Enum.GetValues(typeof(HudField))) Show(field, null, null);
+                compact.Update(data);
+                return;
+            }
+            compact.Hide();
+
             string weather = null;
             string temporalLines = null;
-            if (Config.ShowHud && capi.World?.Calendar != null)
+            if (data != null)
             {
-                HudData data = ReadData();
                 temporalLines = JoinLines(
                     temporal.StormLine(data.Storm),
                     TemporalInfo.RiftLine(data.Rifts),
@@ -491,6 +579,7 @@ namespace TempStormHud
                 hud?.TryClose();
                 hud?.Dispose();
             }
+            compact?.Dispose();
             base.Dispose();
         }
     }

@@ -108,7 +108,7 @@ namespace TempStormHud
                     AddSwitchRow(composer, row++, "settings-show-storm", system.SetShowStorm, "showstorm", config.ShowStorm);
                     AddSwitchRow(composer, row++, "settings-show-rifts", system.SetShowRifts, "showrifts", config.ShowRifts);
                     AddSwitchRow(composer, row++, "settings-show-stability", system.SetShowStability, "showstability", config.ShowStability);
-                    if (config.SeparateFields) AddPositionRow(composer, row++, HudField.Temporal);
+                    if (!config.Compact && config.SeparateFields) AddPositionRow(composer, row++, HudField.Temporal);
                     break;
 
                 case TabWeather:
@@ -118,13 +118,22 @@ namespace TempStormHud
                     AddSwitchRow(composer, row++, "settings-show-sun", system.SetShowSun, "showsun", config.ShowSun);
                     AddSwitchRow(composer, row++, "settings-show-precipitation", system.SetShowPrecipitation, "showprecipitation", config.ShowPrecipitation);
                     AddSwitchRow(composer, row++, "settings-show-wind", system.SetShowWind, "showwind", config.ShowWind);
-                    if (config.SeparateFields) AddPositionRow(composer, row++, HudField.Weather);
+                    if (!config.Compact && config.SeparateFields) AddPositionRow(composer, row++, HudField.Weather);
                     break;
 
                 default:
                     AddSwitchRow(composer, row++, "settings-show", system.SetShowHud, "showhud", config.ShowHud);
-                    AddSwitchRow(composer, row++, "settings-separate", system.SetSeparateFields, "separate", config.SeparateFields);
-                    if (!config.SeparateFields) AddPositionRow(composer, row++, HudField.Combined);
+                    AddSwitchRow(composer, row++, "settings-compact", system.SetCompact, "compact", config.Compact);
+                    if (config.Compact)
+                    {
+                        AddPlacementRow(composer, row++, "settings-arrange", "arrange", system.TilesArea, system.TilesCustom,
+                            system.ArrangeTiles);
+                    }
+                    else
+                    {
+                        AddSwitchRow(composer, row++, "settings-separate", system.SetSeparateFields, "separate", config.SeparateFields);
+                        if (!config.SeparateFields) AddPositionRow(composer, row++, HudField.Combined);
+                    }
                     break;
             }
 
@@ -181,6 +190,15 @@ namespace TempStormHud
         // (choosing a preset goes back to it with the default margin).
         void AddPositionRow(GuiComposer composer, int row, HudField field)
         {
+            AddPlacementRow(composer, row, "settings-position", "position-" + field.ToString().ToLowerInvariant(),
+                system.GetArea(field), system.IsCustomPosition(field), area => system.SetPosition(field, area));
+        }
+
+        // A list of the presets, plus "Custom" while something was dragged (compact mode:
+        // "Arrange tiles", choosing a corner lays all the tiles out there again).
+        void AddPlacementRow(GuiComposer composer, int row, string labelKey, string key, EnumDialogArea current,
+            bool custom, Action<EnumDialogArea> onSelect)
+        {
             ElementBounds labelBounds = LabelBounds(row);
             ElementBounds listBounds = ElementBounds.Fixed(ControlX, RowY(row), ControlWidth, RowHeight);
             bgBounds.WithChildren(labelBounds, listBounds);
@@ -194,7 +212,6 @@ namespace TempStormHud
             }
 
             EnumDialogArea[] positions = TempStormHudSystem.Positions;
-            bool custom = system.IsCustomPosition(field);
             int count = positions.Length + (custom ? 1 : 0);
             string[] values = new string[count];
             string[] names = new string[count];
@@ -212,20 +229,16 @@ namespace TempStormHud
             }
             else
             {
-                selected = Math.Max(0, Array.IndexOf(positions, system.GetArea(field)));
+                selected = Math.Max(0, Array.IndexOf(positions, current));
             }
 
             composer
-                .AddStaticText(L("settings-position"), CairoFont.WhiteSmallText(), labelBounds)
-                .AddDropDown(values, names, selected, (code, on) => OnPositionChanged(field, code, on),
-                    listBounds, "position-" + field.ToString().ToLowerInvariant());
-        }
-
-        void OnPositionChanged(HudField field, string code, bool selected)
-        {
-            if (!selected) return;
-            // "Custom" is not an EnumDialogArea name, so selecting it changes nothing.
-            if (Enum.TryParse(code, out EnumDialogArea area)) system.SetPosition(field, area);
+                .AddStaticText(L(labelKey), CairoFont.WhiteSmallText(), labelBounds)
+                .AddDropDown(values, names, selected, (code, on) =>
+                {
+                    // "Custom" is not an EnumDialogArea name, so selecting it changes nothing.
+                    if (on && Enum.TryParse(code, out EnumDialogArea area)) onSelect(area);
+                }, listBounds, key);
         }
     }
 }

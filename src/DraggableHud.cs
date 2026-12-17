@@ -10,7 +10,7 @@ namespace TempStormHud
     // and of the compact tiles.
     public abstract class DraggableHud : HudElement
     {
-        protected const double Margin = 10;
+        public const double Margin = 10;
 
         public override string ToggleKeyCombinationCode => null;
 
@@ -84,10 +84,15 @@ namespace TempStormHud
 
         // Bounds of the whole element at its placement, shifted down by shiftY (GUI units).
         // avoidCoordinates: a top-right preset that must not take the coordinates box along.
-        protected ElementBounds DialogBounds(double shiftY = 0, bool avoidCoordinates = false)
+        // coordinatesBelow: anchored top-right, keeps RightTop even with a custom offset, so the
+        // coordinates box goes below it (the lowest tile of the compact layout in that corner).
+        protected ElementBounds DialogBounds(double shiftY = 0, bool avoidCoordinates = false, bool coordinatesBelow = false)
         {
+            EnumDialogArea alignment = coordinatesBelow && area == EnumDialogArea.RightTop
+                ? EnumDialogArea.RightTop
+                : LayoutAlignment(area, customPosition || avoidCoordinates);
             return ElementStdBounds.AutosizedMainDialog
-                .WithAlignment(LayoutAlignment(area, customPosition || avoidCoordinates))
+                .WithAlignment(alignment)
                 .WithFixedAlignmentOffset(offsetX, offsetY + shiftY);
         }
 
