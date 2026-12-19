@@ -2,7 +2,7 @@
 
 ![Weather & Temporal Storm Forecast – title image with a clock face over a Vintage Story landscape](docs/card.png)
 
-A **Vintage Story 1.22.x** mod, also working with 1.23.0-pre.2 (tested on 1.22.7 and 1.23.0-pre.2). Client-side only, so it also works on other people's servers. Formerly *Temporal Storm HUD* (the mod id `tempstormhud` is unchanged).
+A **Vintage Story 1.22.x** mod, also working with 1.23.0-pre.4 (tested on 1.22.7 and 1.23.0-pre.4). Client-side only, so it also works on other people's servers. Formerly *Temporal Storm HUD* (the mod id `tempstormhud` is unchanged).
 
 Shows a persistent HUD on screen (top-left corner by default, see [Settings](#settings)):
 
@@ -16,7 +16,7 @@ Rift activity: calm, for 9 h 40 min
 Temporal stability: 87%
 ```
 
-The weather and temporal parts can also be shown as two separate fields, each placed anywhere on screen.
+The weather and temporal parts can also be shown as two separate fields, each placed anywhere on screen – or, in [compact mode](#compact-mode), as small tiles with icons.
 
 - **Date and time** (weather part, on top): day, month (the game's own translation) and time; the year is left out – the game's *Environment* window shows the full date.
 - **Temperature** where you stand, the same value as *Outside temperature* in the *Environment* window. Optionally in °F (rounded to the nearest degree; the game itself shows only °C).
@@ -28,6 +28,37 @@ The weather and temporal parts can also be shown as two separate fields, each pl
 - **Temporal stability**: the stability of the place where you stand, 0–150% (lower underground, during a storm and right next to a rift). Hidden when temporal stability is off in the world settings.
 
 All times are in-game time.
+
+## Compact mode
+
+With **Compact mode** on (settings, General tab) the same data is shown as tiles instead of text lines: the weather tiles in one row, the temporal tiles below them. Each tile can also be dragged anywhere on its own (see [Settings](#settings)).
+
+![Compact mode close-up: 6 Jun, 14:03, 6°C, sunset at 21:30, no precipitation for more than a day, wind 5% changing in 9h 52m; temporal stability 82%, heavy temporal storm in 11.7 days, calm rift activity for 23h 21m](docs/tsh12.jpg)
+
+| Icon | Tile | Shows |
+|:-:|---|---|
+| | **Date** | Day, short month name and time. |
+| | **Temperature** | The temperature where you stand, in °C or °F. |
+| <img src="docs/legend/sunset.svg" width="32" height="32" alt="Sunset icon"> | **Sun** | During the day: the time of the next sunset. |
+| <img src="docs/legend/sunrise.svg" width="32" height="32" alt="Sunrise icon"> | | At night: the time of the next sunrise (`—` with no change within a day). |
+| <img src="docs/legend/precip-sun.svg" width="32" height="32" alt="Sun icon"> | **Precipitation** | Dry now: the time until precipitation starts. |
+| <img src="docs/legend/precip-rain.svg" width="32" height="32" alt="Rain cloud icon"> | | Raining or snowing now: the time until it stops. |
+| <img src="docs/legend/precip-cloud.svg" width="32" height="32" alt="Cloud icon"> | | `?` – you have moved away from where the forecast was made; stop for a moment to get a new one. |
+| <img src="docs/legend/wind.svg" width="32" height="32" alt="Wind icon"> | **Wind** | The strength in percent and the time until the wind pattern changes. |
+| <img src="docs/legend/stability.svg" width="32" height="32" alt="Temporal stability icon"> | **Temporal stability** | The stability of the place where you stand. |
+| <img src="docs/legend/storm.svg" width="32" height="32" alt="Temporal storm icon"> | **Temporal storm** | The strength and, after an arrow, the time until the next storm. During a storm: the time until it ends (no arrow). |
+| <img src="docs/legend/rift.svg" width="32" height="32" alt="Rift icon"> | **Rift activity** | The level (the game's own name) and how long it lasts. |
+
+Times are shown as `12h 05m`; the time until a storm from one day up in days (`11.7d`); `>1d` means no change within a day.
+
+The temporal tiles get darker the more dangerous it is:
+
+| Background | Temporal stability | Temporal storm | Rift activity |
+|:-:|---|---|---|
+| <img src="docs/legend/shade0.svg" width="40" height="20" alt="Lightest shade"> | 100% and more | light | calm, low |
+| <img src="docs/legend/shade1.svg" width="40" height="20" alt="Second shade"> | 50–99% | medium | medium |
+| <img src="docs/legend/shade2.svg" width="40" height="20" alt="Third shade"> | 20–49% | heavy | high, very high |
+| <img src="docs/legend/shade3.svg" width="40" height="20" alt="Darkest shade"> | below 20% | storm now | apocalyptic |
 
 ## Screenshots
 
@@ -41,6 +72,10 @@ All times are in-game time.
 | ![Settings window, General tab: show HUD, separate fields off, position top left](docs/tsh03.jpg) | ![Settings window, General tab with separate fields on: the weather and temporal fields one below the other](docs/tsh04.jpg) |
 | **Settings: Temporal** | **Settings: Weather** |
 | ![Settings window, Temporal tab: temporal stability switched off, the temporal field dragged to the bottom-left corner (position Custom)](docs/tsh05.jpg) | ![Settings window, Weather tab: switches for date and time, temperature with a °F switch, sunrise and sunset, precipitation forecast and wind](docs/tsh06.jpg) |
+| **Compact mode during a storm** | |
+| ![Compact mode close-up during a storm: 5 May, 18:07, 7°C, sunset at 20:41, wind 53%; temporal stability 0%, medium temporal storm still active for 2h 19m (darkest tiles), calm rift activity](docs/tsh14.jpg) | ![Compact tiles in the top-left corner during a temporal storm, the sky and forest tinted red](docs/tsh13.jpg) |
+| **Settings: compact mode** | **Tiles dragged apart** |
+| ![Settings window, General tab with compact mode on and Arrange tiles set to top left; the tiles in the top-left corner on a rainy day](docs/tsh10.jpg) | ![The weather tiles in the top row, the temporal tiles dragged apart down the left edge; Arrange tiles shows Custom](docs/tsh11.jpg) |
 
 ## Languages
 
@@ -62,12 +97,18 @@ The settings window has three tabs:
 
 - **General**
   - **Show HUD** – shows or hides the whole HUD.
-  - **Separate fields** – off: one field, the weather part on top and the temporal part below a thin line. On: two fields, weather and temporal, each with its own position. When the fields are separated they start exactly where the single field was, one below the other.
-  - **Position** (single field) – top left, top center, top right, middle left, middle right, bottom left or bottom right.
+  - **Compact mode** – tiles instead of text lines (see [Compact mode](#compact-mode)). Off by default.
+  - **Arrange tiles** (compact mode) – lays all the tiles out again, in two rows from the chosen corner: top left, top right, middle left, middle right, bottom left or bottom right.
+  - **Separate fields** (text mode) – off: one field, the weather part on top and the temporal part below a thin line. On: two fields, weather and temporal, each with its own position. When the fields are separated they start exactly where the single field was, one below the other.
+  - **Position** (text mode, single field) – top left, top right, middle left, middle right, bottom left or bottom right.
 - **Temporal** – show or hide the temporal storm, rift activity and temporal stability lines; **Position** of the temporal field (separate fields only).
 - **Weather** – show or hide the date and time, temperature (with a **°F** switch next to it), sunrise and sunset, precipitation forecast (no forecast is computed while it is hidden) and wind lines; **Position** of the weather field (separate fields only).
 
+The Temporal and Weather switches apply to the tiles too: a hidden line also hides its tile, and the other tiles close up.
+
 While the settings window is open, you can also drag a field anywhere with the mouse; its position list then shows **Custom**. A dragged field keeps its distance from the nearest screen edge, so it stays in place when the window is resized. Choosing a position from the list moves it back to that edge. Two separate fields given the same position from the list are placed one below the other (weather on top) instead of overlapping. Joining the fields again puts the single field back at its own position.
+
+In compact mode each tile is dragged on its own. While you drag, it snaps to the tiles next to it (touching them with the usual gap, or lined up with their edges) and to the default distance from the window edge; the other tiles close the gap it leaves. A dragged tile keeps its distance from the top or bottom edge, and a tile snapped to another one moves together with it when the window is resized. **Arrange tiles** then shows **Custom**; choosing a corner from the list puts all the tiles back into the layout.
 
 Changes apply immediately and are saved in `VintagestoryData/ModConfig/tempstormhud.json`, so there is no need to edit the file by hand. If the file can't be read, the mod uses the default settings, logs a warning and leaves the file unchanged until a setting is changed in the window.
 

@@ -23,10 +23,13 @@ namespace TempStormHud
         // Date and time without the year (the game's "Environment" window shows the full date),
         // the temperature where the player stands and the next sunrise/sunset (SunForecast).
         // Each part can be switched off; null = not shown.
-        public string BuildHeaderLine(bool showDate, float? temperature, bool fahrenheit, string sun)
+        public static string HeaderLine(HudData data, bool fahrenheit)
         {
-            string date = showDate ? FormatDate() : null;
-            string temp = temperature.HasValue ? FormatTemperature(temperature.Value, fahrenheit) : null;
+            string date = DateText(data.Date);
+            string temp = data.Temperature.HasValue
+                ? (fahrenheit ? L("temperature-f", Degrees(data.Temperature.Value, true)) : L("temperature", Degrees(data.Temperature.Value, false)))
+                : null;
+            string sun = SunForecast.SunPart(data.Sun);
 
             string line = null;
             foreach (string part in new[] { date, temp, sun })
@@ -37,28 +40,35 @@ namespace TempStormHud
             return line;
         }
 
-        static string FormatTemperature(float celsius, bool fahrenheit)
+        // Whole degrees, with a real minus sign (U+2212; the game's font has it).
+        internal static string Degrees(float celsius, bool fahrenheit)
         {
             // The game has no Fahrenheit display; rounded to the nearest degree.
-            if (fahrenheit)
+            // Celsius is cut off, not rounded, like the "Environment" window: (int)ClimateCondition.Temperature.
+            int value = fahrenheit
+                ? (int)Math.Round(celsius * 9 / 5 + 32, MidpointRounding.AwayFromZero)
+                : (int)celsius;
+            return value < 0 ? "−" + (-value).ToString(Culture) : value.ToString(Culture);
+        }
+
+        public DateState ReadDate()
+        {
+            IGameCalendar cal = capi.World.Calendar;
+            if (cal.DaysPerMonth <= 0) return null;
+            return new DateState
             {
-                int f = (int)Math.Round(celsius * 9 / 5 + 32, MidpointRounding.AwayFromZero);
-                return L("temperature-f", f.ToString(Culture));
-            }
-            // Cut off, not rounded, like the "Environment" window: (int)ClimateCondition.Temperature.
-            return L("temperature", ((int)celsius).ToString(Culture));
+                Day = cal.DayOfYear % cal.DaysPerMonth + 1,
+                Month = cal.MonthName.ToString(),
+                HourOfDay = cal.HourOfDay
+            };
         }
 
         // "5. January, 14:30": the month name is the game's own translation (also used by
         // IGameCalendar.PrettyDate, key "month-" + month).
-        string FormatDate()
+        static string DateText(DateState date)
         {
-            IGameCalendar cal = capi.World.Calendar;
-            if (cal.DaysPerMonth <= 0) return null;
-
-            int day = cal.DayOfYear % cal.DaysPerMonth + 1;
-            string month = Lang.Get("month-" + cal.MonthName);
-            return L("date", day.ToString(Culture), month, FormatClock(cal.HourOfDay));
+            if (date == null) return null;
+            return L("date", date.Day.ToString(Culture), Lang.Get("month-" + date.Month), FormatClock(date.HourOfDay));
         }
 
         // "14:30" from the hour of the day as a decimal.
@@ -73,7 +83,7 @@ namespace TempStormHud
         // (a blend of the 4 nearest weather regions, stronger with height), and the time until the
         // wind pattern of the player's own region changes. The next pattern is chosen at random by
         // the server, so nothing more can be told about it.
-        public string BuildWindLine()
+        public WindState ReadWind()
         {
             var plr = capi.World.Player?.Entity;
             if (plr == null) return null;
@@ -82,11 +92,15 @@ namespace TempStormHud
             Vec3d wind = capi.World.BlockAccessor.GetWindSpeedAt(pos);
             if (wind == null) return null;
             // As the windmill's "Wind speed: X%".
-            string percent = ((int)(wind.X * 100)).ToString(Culture);
+            return new WindState { Percent = (int)(wind.X * 100), HoursLeft = PatternHoursLeft(pos) };
+        }
 
-            double? hoursLeft = PatternHoursLeft(pos);
-            return hoursLeft.HasValue
-                ? L("wind", percent, FormatHours(hoursLeft.Value))
+        public static string WindLine(WindState wind)
+        {
+            if (wind == null) return null;
+            string percent = wind.Percent.ToString(Culture);
+            return wind.HoursLeft.HasValue
+                ? L("wind", percent, FormatHours(wind.HoursLeft.Value))
                 : L("wind-strength", percent);
         }
 
