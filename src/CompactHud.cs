@@ -48,9 +48,6 @@ namespace TempStormHud
         EnumDialogArea? snappedAnchor;
         HudData lastData;
 
-        // TEST ONLY (1.9.0-test.*): composing time of the tiles, logged once a minute.
-        long statsStart;
-
         struct Placement
         {
             public EnumDialogArea Area;
@@ -105,8 +102,6 @@ namespace TempStormHud
                 if (!tile.IsOpened()) tile.TryOpen();
                 tile.CheckLayout();
             }
-
-            LogStats();
         }
 
         public void Hide()
@@ -445,38 +440,6 @@ namespace TempStormHud
             double x = chroma * (1 - Math.Abs(h / 60 % 2 - 1));
             double m = l - chroma / 2;
             return new[] { chroma + m, x + m, m, Alpha };
-        }
-
-        // TEST ONLY: once a minute, how often the tiles were composed and how long it took.
-        void LogStats()
-        {
-            long now = capi.ElapsedMilliseconds;
-            if (statsStart == 0) statsStart = now;
-            if (now - statsStart < 60000) return;
-            int n = TileStats.Count;
-            if (n > 0)
-            {
-                // Average per composition; "other" = composing without drawing (bounds, surface, texture upload).
-                double other = TileStats.TotalMs - TileStats.DisposeMs - TileStats.DrawMs;
-                double text = TileStats.DrawMs - TileStats.BackgroundMs - TileStats.IconMs;
-                var perTile = new List<string>();
-                foreach (var pair in TileStats.PerTile) perTile.Add(pair.Key + " " + pair.Value);
-                capi.Logger.Notification(
-                    "[tempstormhud] compact test: {0} tile compositions ({12} recomposed in place) in {1:0} s, avg {2:0.000} ms, max {3:0.000} ms; " +
-                    "avg parts: dispose {4:0.000}, draw {5:0.000} (background {6:0.000}, icons {7:0.000} for {8} icons, text {9:0.000}), other {10:0.000}; " +
-                    "per tile: {11}",
-                    n, (now - statsStart) / 1000.0, TileStats.TotalMs / n, TileStats.MaxMs,
-                    TileStats.DisposeMs / n, TileStats.DrawMs / n, TileStats.BackgroundMs / n, TileStats.IconMs / n, TileStats.Icons,
-                    text / n, other / n, string.Join(", ", perTile), TileStats.Reused);
-            }
-            if (TileStats.Moved > 0)
-            {
-                capi.Logger.Notification(
-                    "[tempstormhud] compact test: {0} tile moves without composing, avg {1:0.000} ms",
-                    TileStats.Moved, TileStats.MoveMs / TileStats.Moved);
-            }
-            TileStats.Reset();
-            statsStart = now;
         }
 
         public void Dispose()

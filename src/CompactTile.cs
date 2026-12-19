@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using Cairo;
 using Vintagestory.API.Client;
@@ -69,24 +68,6 @@ namespace TempStormHud
         }
     }
 
-    // TEST ONLY (1.9.0-test.*): where the composing time goes, logged by CompactHud once a minute.
-    internal static class TileStats
-    {
-        internal static int Count, Reused, Icons, Moved;
-        internal static double TotalMs, MaxMs, DisposeMs, DrawMs, BackgroundMs, IconMs, MoveMs;
-        internal static readonly Dictionary<string, int> PerTile = new Dictionary<string, int>();
-
-        internal static long Now() => Stopwatch.GetTimestamp();
-        internal static double Since(long start) => (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
-
-        internal static void Reset()
-        {
-            Count = Reused = Icons = Moved = 0;
-            TotalMs = MaxMs = DisposeMs = DrawMs = BackgroundMs = IconMs = MoveMs = 0;
-            PerTile.Clear();
-        }
-    }
-
     // One tile of the compact mode: a square, or a rectangle of 2 or 3 squares, placed and dragged
     // on its own (DraggableHud). The look comes from the test board (branch compact-test, sample 3).
     //
@@ -105,7 +86,6 @@ namespace TempStormHud
         const float FontSize = 14;
         const double IconShare = 0.62;
 
-        readonly string name;
         readonly string composerName;
         readonly CompactIcons icons;
         public readonly int Span;
@@ -119,7 +99,6 @@ namespace TempStormHud
         public CompactTile(ICoreClientAPI capi, string name, int span, CompactIcons icons,
             EnumDialogArea area, double offX, double offY) : base(capi, area, offX, offY)
         {
-            this.name = name;
             composerName = "tempstormhud-tile-" + name;
             Span = span;
             this.icons = icons;
@@ -142,9 +121,7 @@ namespace TempStormHud
                 Recompose();
                 return;
             }
-            long start = TileStats.Now();
             SingleComposer.ReCompose();
-            CountComposition(start, true);
         }
 
         // Set by CompactHud: the anchor of the tile this one is snapped to while dragged (null: none).
@@ -170,13 +147,7 @@ namespace TempStormHud
         }
 
         // A tile looks the same wherever it is: a new placement only moves it.
-        protected override void ApplyPlacement()
-        {
-            long start = TileStats.Now();
-            Reposition(DialogBounds(coordinatesBelow: coordinatesBelow));
-            TileStats.Moved++;
-            TileStats.MoveMs += TileStats.Since(start);
-        }
+        protected override void ApplyPlacement() => Reposition(DialogBounds(coordinatesBelow: coordinatesBelow));
 
         // A new window size only moves the tile (KeepOnScreen); a new GUI scale needs a new texture.
         protected override void OnLayoutChanged()
@@ -187,32 +158,15 @@ namespace TempStormHud
 
         protected override void Recompose()
         {
-            long start = TileStats.Now();
-
             double width = WidthOf(Span);
             ElementBounds container = ElementBounds.Fixed(0, 0, width, Size);
-            long disposeStart = TileStats.Now();
             SingleComposer?.Dispose();
-            TileStats.DisposeMs += TileStats.Since(disposeStart);
             SingleComposer = capi.Gui.CreateCompo(composerName, DialogBounds(coordinatesBelow: coordinatesBelow))
                 .BeginChildElements(container)
                     .AddStaticCustomDraw(ElementBounds.Fixed(0, 0, width, Size), Draw)
                 .EndChildElements()
                 .Compose();
             AfterCompose();
-
-            CountComposition(start, false);
-        }
-
-        void CountComposition(long start, bool reused)
-        {
-            double ms = TileStats.Since(start);
-            TileStats.Count++;
-            if (reused) TileStats.Reused++;
-            TileStats.TotalMs += ms;
-            TileStats.MaxMs = Math.Max(TileStats.MaxMs, ms);
-            TileStats.PerTile.TryGetValue(name, out int n);
-            TileStats.PerTile[name] = n + 1;
         }
 
         static double S(double v) => GuiElement.scaled(v);
@@ -235,20 +189,6 @@ namespace TempStormHud
             double x = b.drawX, y = b.drawY, w = S(WidthOf(Span)), h = S(Size);
             TileContent t = content;
             if (t == null) return;
-            long drawStart = TileStats.Now();
-            try
-            {
-                DrawContent(ctx, surface, t, x, y, w, h);
-            }
-            finally
-            {
-                TileStats.DrawMs += TileStats.Since(drawStart);
-            }
-        }
-
-        void DrawContent(Context ctx, ImageSurface surface, TileContent t, double x, double y, double w, double h)
-        {
-            long bgStart = TileStats.Now();
 
             // Background as GuiElementGameOverlay (AddGameOverlay): fill, then the border shade.
             ctx.NewPath();
@@ -260,7 +200,6 @@ namespace TempStormHud
             ctx.LineWidth = 2;
             ctx.Stroke();
             ctx.Operator = Operator.Over;
-            TileStats.BackgroundMs += TileStats.Since(bgStart);
 
             CairoFont font = Font();
             FontExtents fe = font.GetFontExtents();
@@ -358,11 +297,8 @@ namespace TempStormHud
         void DrawIcon(ImageSurface surface, IAsset asset, double x, double y, double w, double h, int color)
         {
             if (asset == null) return;
-            long iconStart = TileStats.Now();
             capi.Gui.DrawSvg(asset, surface, (int)Math.Round(x), (int)Math.Round(y),
                 Math.Max(1, (int)Math.Round(w)), Math.Max(1, (int)Math.Round(h)), color);
-            TileStats.IconMs += TileStats.Since(iconStart);
-            TileStats.Icons++;
         }
     }
 }
