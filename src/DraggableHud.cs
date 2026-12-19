@@ -35,13 +35,26 @@ namespace TempStormHud
         // the mouse cursor is free then, and nothing gets moved by accident in normal play).
         public Func<bool> CanDrag;
         public Action<EnumDialogArea, double, double> OnDragged;
+        // Called when a drag starts (the mouse button pressed on the HUD).
+        public Action OnDragStart;
+        // Moves the top-left corner (GUI units, screen) shown while dragging, e.g. to snap it
+        // to other elements. The mouse position itself is kept, so moving on lets it go again.
+        public delegate void SnapHandler(ref double x, ref double y);
+        public SnapHandler Snap;
         bool dragging;
-        double dragX, dragY;            // top-left corner in GUI units
+        double dragX, dragY;            // top-left corner in GUI units, following the mouse
         int lastMouseX, lastMouseY;
+
+        // Top-left corner (GUI units, screen) of this element at the window edges with the
+        // default margin, as a preset would place it. Measured when a drag starts.
+        public double EdgeLeft { get; private set; }
+        public double EdgeTop { get; private set; }
+        public double EdgeRight { get; private set; }
+        public double EdgeBottom { get; private set; }
 
         protected bool Dragging => dragging;
 
-        protected static double Scale => RuntimeEnv.GUIScale > 0 ? RuntimeEnv.GUIScale : 1;
+        internal static double Scale => RuntimeEnv.GUIScale > 0 ? RuntimeEnv.GUIScale : 1;
 
         protected DraggableHud(ICoreClientAPI capi, EnumDialogArea area, double? offX, double? offY) : base(capi)
         {
@@ -68,7 +81,40 @@ namespace TempStormHud
         public void SetPlacement(EnumDialogArea newArea, double? offX, double? offY)
         {
             SetPlacementFields(newArea, offX, offY);
-            Recompose();
+            ApplyPlacement();
+        }
+
+        // Puts the element at its (new) placement. By default composes it again; an element whose
+        // look doesn't depend on its place can only move (Reposition).
+        protected virtual void ApplyPlacement() => Recompose();
+
+        // Moves the composed element to the alignment and offset of target (DialogBounds) without
+        // composing it again: disposing a composer deletes its texture, which took about 30 ms and up
+        // to 99 ms in game (1.9.0-test.13). Dragging moves the bounds the same way on every mouse move,
+        // and the composer's texture follows them.
+        protected void Reposition(ElementBounds target)
+        {
+            if (SingleComposer == null)
+            {
+                Recompose();
+                return;
+            }
+            ElementBounds b = SingleComposer.Bounds;
+            b.Alignment = target.Alignment;
+            b.fixedOffsetX = target.fixedOffsetX;
+            b.fixedOffsetY = target.fixedOffsetY;
+            b.fixedX = 0;
+            b.fixedY = 0;
+            b.absMarginX = 0;
+            b.absMarginY = 0;
+            b.MarkDirtyRecursive();
+            b.CalcWorldBounds();
+
+            // The window size is handled now; a GUI scale change still needs composing (CheckLayout).
+            composedFrameWidth = capi.Render.FrameWidth;
+            composedFrameHeight = capi.Render.FrameHeight;
+            if (dragging) ApplyDragPosition();
+            else KeepOnScreen();
         }
 
         // The vanilla coordinates box (HudElementCoordinates) places itself below the first
@@ -113,7 +159,7 @@ namespace TempStormHud
         public void CheckLayout()
         {
             if (dragging) return;
-            if (RuntimeEnv.GUIScale != composedScale
+            if (ScaleChanged
                 || capi.Render.FrameWidth != composedFrameWidth
                 || capi.Render.FrameHeight != composedFrameHeight)
             {
@@ -123,6 +169,9 @@ namespace TempStormHud
 
         // The GUI scale or the window size changed.
         protected virtual void OnLayoutChanged() => Recompose();
+
+        // The GUI scale differs from the one at the last composing.
+        protected bool ScaleChanged => RuntimeEnv.GUIScale != composedScale;
 
         // The game passes mouse events to the GUIs one by one, in its own order rather than the
         // drawing order (GuiManager), until one marks them handled, and GuiDialog's own handlers
@@ -164,6 +213,8 @@ namespace TempStormHud
                 dragY = b.absY / Scale;
                 lastMouseX = args.X;
                 lastMouseY = args.Y;
+                MeasureEdges(b);
+                OnDragStart?.Invoke();
                 ApplyDragPosition();
                 args.Handled = true;
                 return;
@@ -195,28 +246,59 @@ namespace TempStormHud
             }
         }
 
-        // Puts the HUD's top-left corner at dragX/dragY, kept inside the window.
+        // Where the game puts this element at the top-left and the bottom-right corner with the
+        // default margin (the same calculation as in FinishDrag, so GuiStyle's dialog margins count).
+        void MeasureEdges(ElementBounds b)
+        {
+            b.fixedX = 0;
+            b.fixedY = 0;
+            b.absMarginX = 0;
+            b.absMarginY = 0;
+
+            b.Alignment = EnumDialogArea.LeftTop;
+            b.fixedOffsetX = Margin;
+            b.fixedOffsetY = Margin;
+            b.MarkDirtyRecursive();
+            b.CalcWorldBounds();
+            EdgeLeft = b.absX / Scale;
+            EdgeTop = b.absY / Scale;
+
+            b.Alignment = EnumDialogArea.RightBottom;
+            b.fixedOffsetX = -Margin;
+            b.fixedOffsetY = -Margin;
+            b.MarkDirtyRecursive();
+            b.CalcWorldBounds();
+            EdgeRight = b.absX / Scale;
+            EdgeBottom = b.absY / Scale;
+        }
+
+        // Puts the HUD's top-left corner at dragX/dragY (moved by Snap, if set), kept inside the window.
         void ApplyDragPosition()
         {
             ElementBounds b = SingleComposer.Bounds;
             ElementBounds window = capi.Gui.WindowBounds;
-            dragX = Math.Clamp(dragX, 0, Math.Max(0, (window.InnerWidth - b.OuterWidth) / Scale));
-            dragY = Math.Clamp(dragY, 0, Math.Max(0, (window.InnerHeight - b.OuterHeight) / Scale));
+            double maxX = Math.Max(0, (window.InnerWidth - b.OuterWidth) / Scale);
+            double maxY = Math.Max(0, (window.InnerHeight - b.OuterHeight) / Scale);
+            dragX = Math.Clamp(dragX, 0, maxX);
+            dragY = Math.Clamp(dragY, 0, maxY);
+            double x = dragX;
+            double y = dragY;
+            Snap?.Invoke(ref x, ref y);
 
             b.Alignment = EnumDialogArea.None;
             b.fixedOffsetX = 0;
             b.fixedOffsetY = 0;
             b.absMarginX = 0;
             b.absMarginY = 0;
-            b.fixedX = dragX;
-            b.fixedY = dragY;
+            b.fixedX = Math.Clamp(x, 0, maxX);
+            b.fixedY = Math.Clamp(y, 0, maxY);
             b.MarkDirtyRecursive();
             b.CalcWorldBounds();
         }
 
-        // Anchors the dropped HUD to the screen area (3x3 grid) its center is in and stores
-        // the offset from that anchor. A HUD near the right edge then stays at that edge when
-        // the window is resized, and grows to the left when its text gets longer.
+        // Anchors the dropped HUD (DropAnchor) and stores the offset from that anchor. A HUD near
+        // the right edge then stays at that edge when the window is resized, and grows to the left
+        // when its text gets longer.
         void FinishDrag()
         {
             ElementBounds b = SingleComposer.Bounds;
@@ -224,9 +306,8 @@ namespace TempStormHud
             double x = b.absX;
             double y = b.absY;
 
-            int col = GridIndex(x + b.OuterWidth / 2, window.InnerWidth);
-            int row = GridIndex(y + b.OuterHeight / 2, window.InnerHeight);
-            EnumDialogArea anchor = Anchors[row * 3 + col];
+            EnumDialogArea anchor = DropAnchor(x + b.OuterWidth / 2, y + b.OuterHeight / 2,
+                window.InnerWidth, window.InnerHeight);
 
             // Where the game puts the HUD for this anchor with no offset.
             b.Alignment = LayoutAlignment(anchor, true);
@@ -246,7 +327,13 @@ namespace TempStormHud
             OnDragged?.Invoke(anchor, offX, offY);
         }
 
-        static int GridIndex(double center, double size)
+        // The anchor of a dropped HUD: the screen area (3x3 grid) its center is in.
+        protected virtual EnumDialogArea DropAnchor(double centerX, double centerY, double width, double height)
+        {
+            return Anchors[GridIndex(centerY, height) * 3 + GridIndex(centerX, width)];
+        }
+
+        protected static int GridIndex(double center, double size)
         {
             if (center < size / 3) return 0;
             if (center > size * 2 / 3) return 2;

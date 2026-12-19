@@ -72,8 +72,8 @@ namespace TempStormHud
     // TEST ONLY (1.9.0-test.*): where the composing time goes, logged by CompactHud once a minute.
     internal static class TileStats
     {
-        internal static int Count, Reused, Icons;
-        internal static double TotalMs, MaxMs, DisposeMs, DrawMs, BackgroundMs, IconMs;
+        internal static int Count, Reused, Icons, Moved;
+        internal static double TotalMs, MaxMs, DisposeMs, DrawMs, BackgroundMs, IconMs, MoveMs;
         internal static readonly Dictionary<string, int> PerTile = new Dictionary<string, int>();
 
         internal static long Now() => Stopwatch.GetTimestamp();
@@ -81,8 +81,8 @@ namespace TempStormHud
 
         internal static void Reset()
         {
-            Count = Reused = Icons = 0;
-            TotalMs = MaxMs = DisposeMs = DrawMs = BackgroundMs = IconMs = 0;
+            Count = Reused = Icons = Moved = 0;
+            TotalMs = MaxMs = DisposeMs = DrawMs = BackgroundMs = IconMs = MoveMs = 0;
             PerTile.Clear();
         }
     }
@@ -91,7 +91,8 @@ namespace TempStormHud
     // on its own (DraggableHud). The look comes from the test board (branch compact-test, sample 3).
     //
     // Drawn as a static custom draw. New content: ReCompose (the same texture, see SetContent);
-    // a new composer only when the placement, GUI scale or window size changes. Not the
+    // a new placement or window size only moves it (DraggableHud.Reposition); a new composer only
+    // when the GUI scale changes. Not the
     // dynamic custom draw (GuiElementCustomDraw with Redraw): it renders its texture with
     // Render2DTexture, not the premultiplied variant used for the composer's static texture
     // (vsapi 1.22.7 and 1.23), so the semi-transparent background would come out darker than on
@@ -146,12 +147,42 @@ namespace TempStormHud
             CountComposition(start, true);
         }
 
-        // See DraggableHud.DialogBounds; recomposes only when it changes.
+        // Set by CompactHud: the anchor of the tile this one is snapped to while dragged (null: none).
+        public Func<EnumDialogArea?> SnappedAnchor;
+
+        // Snapped to a tile: that tile's anchor, so both keep together when the window size changes.
+        // Otherwise the column from the 3x3 grid, but only a top or a bottom anchor (no middle band):
+        // a tile below the minimap or the coordinates box then keeps its distance from the top, as
+        // they do, instead of following the middle of the screen into them (1.9.0-test.9).
+        protected override EnumDialogArea DropAnchor(double centerX, double centerY, double width, double height)
+        {
+            EnumDialogArea? snapped = SnappedAnchor?.Invoke();
+            if (snapped.HasValue) return snapped.Value;
+            return Anchors[(centerY < height / 2 ? 0 : 2) * 3 + GridIndex(centerX, width)];
+        }
+
+        // See DraggableHud.DialogBounds; moves the tile only when it changes.
         public void SetCoordinatesBelow(bool below)
         {
             if (below == coordinatesBelow) return;
             coordinatesBelow = below;
-            Recompose();
+            ApplyPlacement();
+        }
+
+        // A tile looks the same wherever it is: a new placement only moves it.
+        protected override void ApplyPlacement()
+        {
+            long start = TileStats.Now();
+            Reposition(DialogBounds(coordinatesBelow: coordinatesBelow));
+            TileStats.Moved++;
+            TileStats.MoveMs += TileStats.Since(start);
+        }
+
+        // A new window size only moves the tile (KeepOnScreen); a new GUI scale needs a new texture.
+        protected override void OnLayoutChanged()
+        {
+            if (ScaleChanged) Recompose();
+            else ApplyPlacement();
         }
 
         protected override void Recompose()

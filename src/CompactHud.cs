@@ -38,6 +38,16 @@ namespace TempStormHud
         // The placement last given to each tile (null: not created yet).
         readonly Placement[] placed = new Placement[TileCount];
 
+        // Snapping while a tile is dragged: an edge closer than this (GUI units) to an edge of another
+        // tile (touching with the layout gap, or lined up) or to the window edge (default margin).
+        const double SnapDistance = 8;
+        // The tile being dragged (-1: none). It leaves the layout as soon as it is picked up, so the
+        // other tiles close the gap before it is dropped and it snaps to where they will stay.
+        int draggingTile = -1;
+        // The anchor of the tile the dragged one is snapped to (null: none, see CompactTile.DropAnchor).
+        EnumDialogArea? snappedAnchor;
+        HudData lastData;
+
         // TEST ONLY (1.9.0-test.*): composing time of the tiles, logged once a minute.
         long statsStart;
 
@@ -64,6 +74,7 @@ namespace TempStormHud
                 Hide();
                 return;
             }
+            lastData = data;
 
             TempStormHudConfig config = system.Config;
             bool[] enabled =
@@ -112,9 +123,19 @@ namespace TempStormHud
             string name = Names[i];
             var tile = new CompactTile(capi, name, Spans[i], icons, p.Area, p.X, p.Y);
             tile.CanDrag = canDrag;
+            tile.OnDragStart = () =>
+            {
+                draggingTile = i;
+                snappedAnchor = null;
+                if (lastData != null) Update(lastData);
+            };
+            tile.Snap = (ref double x, ref double y) => SnapTile(i, ref x, ref y);
+            tile.SnappedAnchor = () => snappedAnchor;
             tile.OnDragged = (area, x, y) =>
             {
                 // The tile has placed itself already.
+                draggingTile = -1;
+                snappedAnchor = null;
                 placed[i] = new Placement { Area = area, X = x, Y = y };
                 system.SetTilePosition(name, area, x, y);
             };
@@ -135,6 +156,10 @@ namespace TempStormHud
                 if (system.Config.Tiles.TryGetValue(Names[i], out TilePlacement own))
                 {
                     result[i] = new Placement { Area = ParseAnchor(own.Position), X = own.OffsetX ?? 0, Y = own.OffsetY ?? 0 };
+                }
+                else if (i == draggingTile)
+                {
+                    result[i] = placed[i]; // out of the layout, placed by the drag
                 }
                 else
                 {
@@ -181,6 +206,96 @@ namespace TempStormHud
                 }
             }
             return result;
+        }
+
+        // The nearest snapping target on one axis.
+        struct SnapAxis
+        {
+            public double Value, Distance;
+            public int Tile;        // -1: the window edge or nothing
+            public bool Contact;    // touching the tile (not only lined up with it)
+
+            public SnapAxis(double value)
+            {
+                Value = value;
+                Distance = SnapDistance;
+                Tile = -1;
+                Contact = false;
+            }
+
+            public void Consider(double target, double current, int tile, bool contact)
+            {
+                double d = Math.Abs(target - current);
+                if (d >= Distance) return;
+                Distance = d;
+                Value = target;
+                Tile = tile;
+                Contact = contact;
+            }
+        }
+
+        // x, y: top-left corner of the dragged tile i in GUI units (screen); moved to the nearest
+        // snapping target on each axis, if any. Remembers the anchor of the tile it snaps to.
+        void SnapTile(int i, ref double x, ref double y)
+        {
+            CompactTile me = tiles[i];
+            double scale = DraggableHud.Scale;
+            double w = CompactTile.WidthOf(Spans[i]);
+            double h = CompactTile.Size;
+            const double Gap = CompactTile.Gap;
+
+            var sx = new SnapAxis(x);
+            var sy = new SnapAxis(y);
+            sx.Consider(me.EdgeLeft, x, -1, false);
+            sx.Consider(me.EdgeRight, x, -1, false);
+            sy.Consider(me.EdgeTop, y, -1, false);
+            sy.Consider(me.EdgeBottom, y, -1, false);
+
+            for (int j = 0; j < TileCount; j++)
+            {
+                CompactTile other = tiles[j];
+                if (j == i || other == null || !other.IsOpened() || other.SingleComposer == null) continue;
+                ElementBounds b = other.SingleComposer.Bounds;
+                double ox = b.absX / scale;
+                double oy = b.absY / scale;
+                double ow = CompactTile.WidthOf(Spans[j]);
+                double oh = CompactTile.Size;
+
+                // Side by side (the rows overlap or nearly): touching on the left or right.
+                if (y < oy + oh + SnapDistance && y + h > oy - SnapDistance)
+                {
+                    sx.Consider(ox + ow + Gap, x, j, true);
+                    sx.Consider(ox - Gap - w, x, j, true);
+                }
+                // One above the other: touching at the top or bottom.
+                if (x < ox + ow + SnapDistance && x + w > ox - SnapDistance)
+                {
+                    sy.Consider(oy + oh + Gap, y, j, true);
+                    sy.Consider(oy - Gap - h, y, j, true);
+                }
+                // Lined up with a tile it nearly touches on the other axis (only then, so lining up
+                // never puts one tile onto another): left or right edges, top or bottom edges.
+                if (Math.Abs(y - (oy + oh + Gap)) < SnapDistance || Math.Abs(y + h + Gap - oy) < SnapDistance)
+                {
+                    sx.Consider(ox, x, j, false);
+                    sx.Consider(ox + ow - w, x, j, false);
+                }
+                if (Math.Abs(x - (ox + ow + Gap)) < SnapDistance || Math.Abs(x + w + Gap - ox) < SnapDistance)
+                {
+                    sy.Consider(oy, y, j, false);
+                    sy.Consider(oy + oh - h, y, j, false);
+                }
+            }
+
+            x = sx.Value;
+            y = sy.Value;
+
+            // The anchor comes from a touched tile first, then from a lined-up one.
+            int anchorTile = sx.Contact ? sx.Tile
+                : sy.Contact ? sy.Tile
+                : sx.Tile >= 0 ? sx.Tile
+                : sy.Tile;
+            snappedAnchor = anchorTile >= 0 ? placed[anchorTile].Area : (EnumDialogArea?)null;
         }
 
         // In the top right corner the vanilla coordinates box places itself below the first opened
@@ -353,6 +468,12 @@ namespace TempStormHud
                     n, (now - statsStart) / 1000.0, TileStats.TotalMs / n, TileStats.MaxMs,
                     TileStats.DisposeMs / n, TileStats.DrawMs / n, TileStats.BackgroundMs / n, TileStats.IconMs / n, TileStats.Icons,
                     text / n, other / n, string.Join(", ", perTile), TileStats.Reused);
+            }
+            if (TileStats.Moved > 0)
+            {
+                capi.Logger.Notification(
+                    "[tempstormhud] compact test: {0} tile moves without composing, avg {1:0.000} ms",
+                    TileStats.Moved, TileStats.MoveMs / TileStats.Moved);
             }
             TileStats.Reset();
             statsStart = now;
