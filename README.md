@@ -2,7 +2,7 @@
 
 ![Weather & Temporal Storm Forecast – title image with a clock face over a Vintage Story landscape](docs/card.png)
 
-A **Vintage Story 1.22.x** mod, also working with 1.23.0-pre.4 (tested on 1.22.7 and 1.23.0-pre.4). Client-side only, so it also works on other people's servers. Formerly *Temporal Storm HUD* (the mod id `tempstormhud` is unchanged).
+A **Vintage Story 1.22.x** mod, also working with 1.23.0-pre.4 (tested on 1.22.8 and 1.23.0-pre.4). Client-side only, so it also works on other people's servers. Formerly *Temporal Storm HUD* (the mod id `tempstormhud` is unchanged).
 
 Shows a persistent HUD on screen (top-left corner by default, see [Settings](#settings)):
 
