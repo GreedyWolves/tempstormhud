@@ -23,7 +23,7 @@ The weather and temporal parts can also be shown as two separate fields, each pl
 - **Sunrise / sunset**: during the day a sunset icon with the time of the next sunset, at night a sunrise icon with the time of the next sunrise (the sun above or below the horizon, as the game counts day and night). It depends on how far north or south you are; with no sunset or sunrise within a day (polar day or night) the time is shown as `—`.
 - **Precipitation forecast**: when the precipitation at your position starts or ends, up to 24 in-game hours ahead (`more than 1 day` beyond that). The forecast is made for the place where you stand – the rain pattern drifts across the world – so after you move more than about 24 blocks away the line says `Stop to check the precipitation forecast`, and a new forecast is made once you stop for a moment. "Precipitation" because the forecast doesn't tell rain from snow or hail.
 - **Wind**: the wind strength where you stand, in percent, as the game computes it for windmills (stronger high above sea level, much weaker below it), and the time until the wind pattern of your weather region changes. The next pattern is chosen at random by the server, so it can't be forecast – the wind may also stay about the same after the change.
-- **Temporal storm**: strength and time until the next storm (one decimal place in days from one day up, game hours and minutes below that); during a storm, the time until it ends.
+- **Temporal storm**: strength and time until the next storm (one decimal place in days from one day up, game hours and minutes below that); during a storm, the time until it ends. Hidden when temporal storms or temporal stability are off in the world settings (the game runs no storms without temporal stability).
 - **Rift activity**: the current level (name taken from the game's translation) and how many in-game hours it will last.
 - **Temporal stability**: the stability of the place where you stand, 0–150% (lower underground, during a storm and right next to a rift). Hidden when temporal stability is off in the world settings.
 
@@ -101,7 +101,7 @@ The settings window has three tabs:
   - **Arrange tiles** (compact mode) – lays all the tiles out again, in two rows from the chosen corner: top left, top right, middle left, middle right, bottom left or bottom right.
   - **Separate fields** (text mode) – off: one field, the weather part on top and the temporal part below a thin line. On: two fields, weather and temporal, each with its own position. When the fields are separated they start exactly where the single field was, one below the other.
   - **Position** (text mode, single field) – top left, top right, middle left, middle right, bottom left or bottom right.
-- **Temporal** – show or hide the temporal storm, rift activity and temporal stability lines; **Position** of the temporal field (separate fields only).
+- **Temporal** – show or hide the temporal storm, rift activity and temporal stability lines; **Position** of the temporal field (separate fields only). The storm and stability switches are locked when the world settings turn these features off; your own setting is kept for other worlds.
 - **Weather** – show or hide the date and time, temperature (with a **°F** switch next to it), sunrise and sunset, precipitation forecast (no forecast is computed while it is hidden) and wind lines; **Position** of the weather field (separate fields only).
 
 The Temporal and Weather switches apply to the tiles too: a hidden line also hides its tile, and the other tiles close up.

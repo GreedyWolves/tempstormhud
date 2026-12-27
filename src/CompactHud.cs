@@ -77,7 +77,7 @@ namespace TempStormHud
             bool[] enabled =
             {
                 config.ShowDate, config.ShowTemperature, config.ShowSun, config.ShowPrecipitation, config.ShowWind,
-                config.ShowStability, config.ShowStorm, config.ShowRifts
+                config.ShowStability && system.StabilityEnabled, config.ShowStorm && system.StormsEnabled, config.ShowRifts
             };
             TileContent[] contents = Build(data, config.Fahrenheit);
             Placement[] placements = Layout(enabled, out bool[] inLayout);

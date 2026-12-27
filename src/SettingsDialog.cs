@@ -23,6 +23,7 @@ namespace TempStormHud
         // A second switch in a row (°F next to "Show temperature"): gap after the first switch, label width.
         const double InlineGap = 30;
         const double InlineLabelWidth = 35;
+        const double LockedLabelAlpha = 0.4;
         // Left edge of the drag hint, which is right-aligned next to the close button.
         const double HintX = 100;
 
@@ -105,9 +106,9 @@ namespace TempStormHud
             switch (currentTab)
             {
                 case TabTemporal:
-                    AddSwitchRow(composer, row++, "settings-show-storm", system.SetShowStorm, "showstorm", config.ShowStorm);
+                    AddSwitchRow(composer, row++, "settings-show-storm", system.SetShowStorm, "showstorm", config.ShowStorm, system.StormsEnabled);
                     AddSwitchRow(composer, row++, "settings-show-rifts", system.SetShowRifts, "showrifts", config.ShowRifts);
-                    AddSwitchRow(composer, row++, "settings-show-stability", system.SetShowStability, "showstability", config.ShowStability);
+                    AddSwitchRow(composer, row++, "settings-show-stability", system.SetShowStability, "showstability", config.ShowStability, system.StabilityEnabled);
                     if (!config.Compact && config.SeparateFields) AddPositionRow(composer, row++, HudField.Temporal);
                     break;
 
@@ -160,16 +161,24 @@ namespace TempStormHud
 
         static ElementBounds LineBounds(double y, double width) => ElementBounds.Fixed(0, y, width, 1);
 
-        void AddSwitchRow(GuiComposer composer, int row, string labelKey, Action<bool> onToggle, string key, bool value)
+        // available = false: the world settings turn the feature off. The switch is then locked and shown
+        // as off, with a dimmed label; the saved setting stays as it was for other worlds.
+        void AddSwitchRow(GuiComposer composer, int row, string labelKey, Action<bool> onToggle, string key, bool value,
+            bool available = true)
         {
             ElementBounds labelBounds = LabelBounds(row);
             ElementBounds switchBounds = ElementBounds.Fixed(ControlX, RowY(row), RowHeight, RowHeight);
             bgBounds.WithChildren(labelBounds, switchBounds);
 
+            CairoFont font = CairoFont.WhiteSmallText();
+            if (!available) font.Color[3] *= LockedLabelAlpha;
+
+            // Locked before it is added: the composer lets only focusable elements take the keyboard focus.
+            var toggle = new GuiElementSwitch(capi, onToggle, switchBounds) { Enabled = available };
             composer
-                .AddStaticText(L(labelKey), CairoFont.WhiteSmallText(), labelBounds)
-                .AddSwitch(onToggle, switchBounds, key);
-            switchValues.Add((key, value));
+                .AddStaticText(L(labelKey), font, labelBounds)
+                .AddInteractiveElement(toggle, key);
+            switchValues.Add((key, value && available));
         }
 
         // A second, short switch in the same row, to the right of the row's own switch (e.g. "°F").
