@@ -30,6 +30,14 @@ namespace TempStormHud
             riftSys ??= capi.ModLoader.GetModSystem("Vintagestory.GameContent.ModSystemRiftWeather");
         }
 
+        // World setting. With stability off the game returns a constant 200%.
+        public bool StabilityEnabled => capi.World.Config?.GetBool("temporalStability", true) != false;
+
+        // With stability off the game runs no storms either, whatever the storm setting says; the server
+        // then still sends the initial storm data (light, day 5), which would show as "0 min left".
+        public bool StormsEnabled => StabilityEnabled && capi.World.Config?.GetString("temporalStorms") != "off";
+
+        // Rifts have their own world setting and work with stability off too.
         public RiftState ReadRifts()
         {
             // Private field of ModSystemRiftWeather; null until the server sends its packet.
@@ -57,8 +65,7 @@ namespace TempStormHud
 
         public StormState ReadStorm()
         {
-            if (tempSys == null) return null;
-            if (capi.World.Config?.GetString("temporalStorms") == "off") return null;
+            if (tempSys == null || !StormsEnabled) return null;
 
             object data = Get(tempSys, "StormData");
             if (data == null) return null;
@@ -86,9 +93,7 @@ namespace TempStormHud
         // (SystemTemporalStability.GetTemporalStability, lowered during a storm).
         public int? ReadStability()
         {
-            if (tempSys == null) return null;
-            // With stability off the game returns a constant 200%.
-            if (capi.World.Config?.GetBool("temporalStability", true) == false) return null;
+            if (tempSys == null || !StabilityEnabled) return null;
 
             var plr = capi.World.Player?.Entity;
             if (plr == null) return null;

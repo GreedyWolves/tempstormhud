@@ -281,6 +281,10 @@ namespace TempStormHud
             return areas[(int)a] == areas[(int)b] && ax == bx && ay == by;
         }
 
+        // Off in the world settings: nothing to show, the switches in the dialog are locked.
+        public bool StormsEnabled => temporal.StormsEnabled;
+        public bool StabilityEnabled => temporal.StabilityEnabled;
+
         // Settings changed in the dialog: saved and applied right away.
 
         public void SetShowHud(bool show) => SetOption(ref Config.ShowHud, show);
