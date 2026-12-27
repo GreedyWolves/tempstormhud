@@ -351,9 +351,11 @@ namespace TempStormHud
             if (d.Precipitation != null)
             {
                 PrecipState p = d.Precipitation;
-                // Away from the last forecast: a cloud and "?" until the player stops.
-                string icon = p.StandStill ? "precip-cloud" : p.Raining ? "precip-rain" : "precip-sun";
-                string time = p.StandStill ? "?" : double.IsNaN(p.HoursLeft) ? L("compact-time-over-day") : Hours(p.HoursLeft);
+                // Away from the last forecast: the speed while moving, a cloud and "?" once the player
+                // stops (or with the speed switched off), until there is a new forecast.
+                bool showSpeed = p.StandStill && d.Speed > 0;
+                string icon = showSpeed ? "speed" : p.StandStill ? "precip-cloud" : p.Raining ? "precip-rain" : "precip-sun";
+                string time = showSpeed ? SpeedInfo.Format(d.Speed.Value) : p.StandStill ? "?" : double.IsNaN(p.HoursLeft) ? L("compact-time-over-day") : Hours(p.HoursLeft);
                 c[3] = IconLeftTile(Olive, icon, SmallIcon, time);
             }
 

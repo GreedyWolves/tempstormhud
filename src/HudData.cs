@@ -8,6 +8,7 @@ namespace TempStormHud
         public float? Temperature;      // degrees Celsius
         public SunState Sun;
         public PrecipState Precipitation;
+        public double? Speed;           // blocks per second, 0 = not moving
         public WindState Wind;
         public StormState Storm;
         public RiftState Rifts;

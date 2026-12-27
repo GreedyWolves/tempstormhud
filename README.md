@@ -9,6 +9,7 @@ Shows a persistent HUD on screen (top-left corner by default, see [Settings](#se
 ```
 5. May, 14:30 · 12°C · (sunset icon) 18:54
 Precipitation ends in 3 h 20 min
+Speed: 4.3 m/s
 Wind: 45%, change in 2 h 10 min
 ───────────────────────────────────
 Temporal storm (light) in 18.0 days
@@ -22,6 +23,7 @@ The weather and temporal parts can also be shown as two separate fields, each pl
 - **Temperature** where you stand, the same value as *Outside temperature* in the *Environment* window. Optionally in °F (rounded to the nearest degree; the game itself shows only °C).
 - **Sunrise / sunset**: during the day a sunset icon with the time of the next sunset, at night a sunrise icon with the time of the next sunrise (the sun above or below the horizon, as the game counts day and night). It depends on how far north or south you are; with no sunset or sunrise within a day (polar day or night) the time is shown as `—`.
 - **Precipitation forecast**: when the precipitation at your position starts or ends, up to 24 in-game hours ahead (`more than 1 day` beyond that). The forecast is made for the place where you stand – the rain pattern drifts across the world – so after you move more than about 24 blocks away the line says `Stop to check the precipitation forecast`, and a new forecast is made once you stop for a moment. "Precipitation" because the forecast doesn't tell rain from snow or hail.
+- **Speed**: how fast you are moving horizontally, in meters (blocks) per real second, averaged over about the last second; `0 m/s` when you stand still. In compact mode it is shown on the precipitation tile, only while there is no forecast to show.
 - **Wind**: the wind strength where you stand, in percent, as the game computes it for windmills (stronger high above sea level, much weaker below it), and the time until the wind pattern of your weather region changes. The next pattern is chosen at random by the server, so it can't be forecast – the wind may also stay about the same after the change.
 - **Temporal storm**: strength and time until the next storm (one decimal place in days from one day up, game hours and minutes below that); during a storm, the time until it ends. Hidden when temporal storms or temporal stability are off in the world settings (the game runs no storms without temporal stability).
 - **Rift activity**: the current level (name taken from the game's translation) and how many in-game hours it will last.
@@ -44,6 +46,7 @@ With **Compact mode** on (settings, General tab) the same data is shown as tiles
 | <img src="docs/legend/precip-sun.svg" width="32" height="32" alt="Sun icon"> | **Precipitation** | Dry now: the time until precipitation starts. |
 | <img src="docs/legend/precip-rain.svg" width="32" height="32" alt="Rain cloud icon"> | | Raining or snowing now: the time until it stops. |
 | <img src="docs/legend/precip-cloud.svg" width="32" height="32" alt="Cloud icon"> | | `?` – you have moved away from where the forecast was made; stop for a moment to get a new one. |
+| <img src="docs/legend/speed.svg" width="32" height="32" alt="Speed icon"> | | Your speed, instead of `?` while you are moving. |
 | <img src="docs/legend/wind.svg" width="32" height="32" alt="Wind icon"> | **Wind** | The strength in percent and the time until the wind pattern changes. |
 | <img src="docs/legend/stability.svg" width="32" height="32" alt="Temporal stability icon"> | **Temporal stability** | The stability of the place where you stand. |
 | <img src="docs/legend/storm.svg" width="32" height="32" alt="Temporal storm icon"> | **Temporal storm** | The strength and, after an arrow, the time until the next storm. During a storm: the time until it ends (no arrow). |
@@ -98,6 +101,7 @@ The settings window has three tabs:
 - **General**
   - **Show HUD** – shows or hides the whole HUD.
   - **Compact mode** – tiles instead of text lines (see [Compact mode](#compact-mode)). Off by default.
+  - **Show speed** – the speed line; in compact mode, the speed on the precipitation tile while you travel. With it off, that tile shows `?` instead.
   - **Arrange tiles** (compact mode) – lays all the tiles out again, in two rows from the chosen corner: top left, top right, middle left, middle right, bottom left or bottom right.
   - **Separate fields** (text mode) – off: one field, the weather part on top and the temporal part below a thin line. On: two fields, weather and temporal, each with its own position. When the fields are separated they start exactly where the single field was, one below the other.
   - **Position** (text mode, single field) – top left, top right, middle left, middle right, bottom left or bottom right.
