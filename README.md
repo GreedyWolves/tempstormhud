@@ -1,6 +1,6 @@
 # <img src="modicon.png" alt="" width="64" height="64" align="absmiddle"> Weather & Temporal Storm Forecast
 
-![Weather & Temporal Storm Forecast – title image with a clock face over a Vintage Story landscape](docs/card.png)
+![Weather & Temporal Storm Forecast – title image with a gear-shaped clock over a Vintage Story landscape and four compact mode tiles in the corner](docs/card.png)
 
 A **Vintage Story 1.22.x** mod, also working with 1.23.0-pre.4 (tested on 1.22.8 and 1.23.0-pre.4). Client-side only, so it also works on other people's servers. Formerly *Temporal Storm HUD* (the mod id `tempstormhud` is unchanged).
 
