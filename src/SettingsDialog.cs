@@ -125,6 +125,8 @@ namespace TempStormHud
                 default:
                     AddSwitchRow(composer, row++, "settings-show", system.SetShowHud, "showhud", config.ShowHud);
                     AddSwitchRow(composer, row++, "settings-compact", system.SetCompact, "compact", config.Compact);
+                    // Here, not on the Weather tab: nobody would look for the speed there (author).
+                    AddSwitchRow(composer, row++, "settings-show-speed", system.SetShowSpeed, "showspeed", config.ShowSpeed);
                     if (config.Compact)
                     {
                         AddPlacementRow(composer, row++, "settings-arrange", "arrange", system.TilesArea, system.TilesCustom,

@@ -18,7 +18,8 @@ namespace TempStormHud
         // 5: ShowDate, ShowTemperature, ShowSun and ShowWind added (missing in older files = true),
         //    Fahrenheit added (missing = false: degrees Celsius, as the game shows them).
         // 6: Compact, TilesPosition and Tiles added (compact mode).
-        public int ConfigVersion = 6;
+        // 7: ShowSpeed added (missing in older files = true).
+        public int ConfigVersion = 7;
         public bool ShowHud = true;
         public bool ShowStorm = true;
         public bool ShowRifts = true;
@@ -28,6 +29,8 @@ namespace TempStormHud
         public bool Fahrenheit;
         public bool ShowSun = true;
         public bool ShowPrecipitation = true;
+        // Text mode: a line of its own; compact mode: in place of "?" on the precipitation tile.
+        public bool ShowSpeed = true;
         public bool ShowWind = true;
         // false: one field (weather on top, temporal lines below a thin line);
         // true: a weather field and a temporal field, each with its own position.
@@ -91,6 +94,7 @@ namespace TempStormHud
         WeatherInfo weatherInfo;
         SunForecast sun;
         PrecipitationForecast precipitation;
+        SpeedInfo speed;
         // Indexed by HudField.
         readonly HudTempStorm[] huds = new HudTempStorm[3];
         readonly EnumDialogArea[] areas = new EnumDialogArea[3];
@@ -113,6 +117,7 @@ namespace TempStormHud
             weatherInfo = new WeatherInfo(api);
             sun = new SunForecast(api);
             precipitation = new PrecipitationForecast(api);
+            speed = new SpeedInfo(api);
             settings = new GuiDialogTempStormHudSettings(api, this);
 
             foreach (HudField field in Enum.GetValues(typeof(HudField)))
@@ -188,7 +193,7 @@ namespace TempStormHud
             }
             Config.Tiles = tiles;
 
-            Config.ConfigVersion = 6;
+            Config.ConfigVersion = 7;
         }
 
         // Custom position: any of the 9 anchors plus valid offsets. Otherwise a preset
@@ -296,6 +301,7 @@ namespace TempStormHud
         public void SetFahrenheit(bool on) => SetOption(ref Config.Fahrenheit, on);
         public void SetShowSun(bool show) => SetOption(ref Config.ShowSun, show);
         public void SetShowPrecipitation(bool show) => SetOption(ref Config.ShowPrecipitation, show);
+        public void SetShowSpeed(bool show) => SetOption(ref Config.ShowSpeed, show);
         public void SetShowWind(bool show) => SetOption(ref Config.ShowWind, show);
 
         void SetOption(ref bool option, bool value)
@@ -411,6 +417,7 @@ namespace TempStormHud
                 weather = JoinLines(
                     WeatherInfo.HeaderLine(data, Config.Fahrenheit),
                     PrecipitationForecast.Line(data.Precipitation),
+                    SpeedInfo.Line(data.Speed),
                     WeatherInfo.WindLine(data.Wind));
             }
 
@@ -449,6 +456,7 @@ namespace TempStormHud
             if (Config.ShowDate) data.Date = weatherInfo.ReadDate();
             if (Config.ShowSun) data.Sun = sun.Read();
             if (Config.ShowPrecipitation) data.Precipitation = precipitation.Read(conds);
+            if (Config.ShowSpeed) data.Speed = speed.Read();
             if (Config.ShowWind) data.Wind = weatherInfo.ReadWind();
             if (Config.ShowStorm) data.Storm = temporal.ReadStorm();
             if (Config.ShowRifts) data.Rifts = temporal.ReadRifts();
