@@ -33,7 +33,7 @@ All times are in-game time.
 
 ## Compact mode
 
-With **Compact mode** on (settings, General tab) the same data is shown as tiles instead of text lines: the weather tiles in one row, the temporal tiles below them. Each tile can also be dragged anywhere on its own (see [Settings](#settings)).
+With **Compact mode** on (settings, General page) the same data is shown as tiles instead of text lines: the weather tiles in one row, the temporal tiles below them. Each tile can also be dragged anywhere on its own (see [Settings](#settings)).
 
 ![Compact mode close-up: 6 Jun, 14:03, 6°C, sunset at 21:30, no precipitation for more than a day, wind 5% changing in 9h 52m; temporal stability 82%, heavy temporal storm in 11.7 days, calm rift activity for 23h 21m](docs/tsh12.jpg)
 
@@ -64,6 +64,8 @@ The temporal tiles get darker the more dangerous it is:
 | <img src="docs/legend/shade3.svg" width="40" height="20" alt="Darkest shade"> | below 20% | storm now | apocalyptic |
 
 ## Screenshots
+
+The settings window looks different since 1.11.0; the screenshots of it below are from older versions.
 
 | | |
 |---|---|
@@ -96,19 +98,19 @@ Until 1.7.0 the default was `Ctrl+Shift+T`; it was changed because Shift (sneak)
 
 ## Settings
 
-The settings window has three tabs:
+The settings window has a menu with three pages and a search field that looks through all of them (names and descriptions, also without diacritics). Drag the window by its title, resize it by its bottom-right corner; it remembers its place and size. `Escape` closes it.
 
 - **General**
   - **Show HUD** – shows or hides the whole HUD.
-  - **Compact mode** – tiles instead of text lines (see [Compact mode](#compact-mode)). Off by default.
+  - **Compact mode** – tiles instead of text lines (see [Compact mode](#compact-mode)). Off by default. After switching, the HUD stays in the same corner, unless a field or a tile has been dragged to its own position.
   - **Show speed** – the speed line; in compact mode, the speed on the precipitation tile while you travel. With it off, that tile shows `?` instead.
   - **Arrange tiles** (compact mode) – lays all the tiles out again, in two rows from the chosen corner: top left, top right, middle left, middle right, bottom left or bottom right.
   - **Separate fields** (text mode) – off: one field, the weather part on top and the temporal part below a thin line. On: two fields, weather and temporal, each with its own position. When the fields are separated they start exactly where the single field was, one below the other.
   - **Position** (text mode, single field) – top left, top right, middle left, middle right, bottom left or bottom right.
 - **Temporal** – show or hide the temporal storm, rift activity and temporal stability lines; **Position** of the temporal field (separate fields only). The storm and stability switches are locked when the world settings turn these features off; your own setting is kept for other worlds.
-- **Weather** – show or hide the date and time, temperature (with a **°F** switch next to it), sunrise and sunset, precipitation forecast (no forecast is computed while it is hidden) and wind lines; **Position** of the weather field (separate fields only).
+- **Weather** – show or hide the date and time, temperature (**Temperature in °F** switches the unit), sunrise and sunset, precipitation forecast (no forecast is computed while it is hidden) and wind lines; **Position** of the weather field (separate fields only).
 
-The Temporal and Weather switches apply to the tiles too: a hidden line also hides its tile, and the other tiles close up.
+The switches on the Temporal and Weather pages apply to the tiles too: a hidden line also hides its tile, and the other tiles close up.
 
 While the settings window is open, you can also drag a field anywhere with the mouse; its position list then shows **Custom**. A dragged field keeps its distance from the nearest screen edge, so it stays in place when the window is resized. Choosing a position from the list moves it back to that edge. Two separate fields given the same position from the list are placed one below the other (weather on top) instead of overlapping. Joining the fields again puts the single field back at its own position.
 
@@ -138,6 +140,8 @@ dotnet build -p:Deploy=true   # also replaces the mod in %AppData%\VintagestoryD
 ```
 
 The mod is distributed as a zip containing the `.cs` source and assets – the game compiles it itself on startup. The `.csproj` project is used to check the code against the game's libraries and to package the zip.
+
+`src/lib/` is a copy of a settings window library shared by the author's mods. If the original is in `../modui/src`, the build warns when the copy differs from it.
 
 ## License
 
