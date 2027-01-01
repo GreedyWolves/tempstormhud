@@ -13,7 +13,7 @@ namespace TempStormHud
         const string Icons = "tempstormhud:textures/icons/";
 
         readonly TempStormHudSystem system;
-        readonly UiWindow window;
+        readonly UiSettingsWindow window;
 
         public TempStormHudSettings(ICoreClientAPI capi, TempStormHudSystem system)
         {
@@ -23,8 +23,12 @@ namespace TempStormHud
             {
                 X = config.WindowX, Y = config.WindowY, Width = config.WindowWidth, Height = config.WindowHeight
             };
-            window = new UiWindow(capi, new UiWindowSpec
+            window = new UiSettingsWindow(capi, new UiWindowSpec
             {
+                Id = "tempstormhud",
+                // One window with the other GreedyWolves mods, each with its own group of pages.
+                Family = "greedywolves",
+                Order = 10,
                 ComposerName = "tempstormhud-window",
                 HotkeyCode = TempStormHudSystem.HotkeyCode,
                 Icon = Icons + "precip-sun.svg",
@@ -43,11 +47,10 @@ namespace TempStormHud
         // Shows the current settings again (e.g. "Custom" after a field was dragged).
         public void Refresh() => window.Refresh();
 
-        public void Dispose()
-        {
-            window.TryClose();
-            window.Dispose();
-        }
+        // For the other mods of the family.
+        public object Share() => window.Share();
+
+        public void Dispose() => window.Dispose();
 
         // Only in test versions: a page with a long list and time measurements (a file that is not in
         // the repository). Without it these calls are not compiled at all.
@@ -71,7 +74,7 @@ namespace TempStormHud
         {
             var pages = new List<UiPage>
             {
-                new UiPage { Id = "general", Name = L("settings-tab-general"), Icon = Icons + "speed.svg", Settings = General() },
+                new UiPage { Id = "general", Name = L("settings-tab-general"), Icon = Icons + "precip-sun.svg", Settings = General() },
                 new UiPage { Id = "temporal", Name = L("settings-tab-temporal"), Icon = Icons + "storm-active.svg", Settings = Temporal() },
                 new UiPage { Id = "weather", Name = L("settings-tab-weather"), Icon = Icons + "precip-cloud.svg", Settings = Weather() }
             };

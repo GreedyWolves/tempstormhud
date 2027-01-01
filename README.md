@@ -94,6 +94,8 @@ Until 1.7.0 the default was `Ctrl+Shift+T`; it was changed because Shift (sneak)
 
 The settings window has a menu with three pages and a search field that looks through all of them (names and descriptions, also without diacritics). Drag the window by its title, resize it by its bottom-right corner; it remembers its place and size. `Escape` closes it.
 
+With [Light Info](https://github.com/GreedyWolves/lightinfo) 0.4.0 or newer installed, both mods share one settings window. Each has its own group of pages in the menu – click the name of a mod to fold or unfold it – and its own hotkey, which opens the window on its pages. Neither mod needs the other.
+
 - **General**
   - **Show HUD** – shows or hides the whole HUD.
   - **Compact mode** – tiles instead of text lines (see [Compact mode](#compact-mode)). Off by default. After switching, the HUD stays in the same corner, unless a field or a tile has been dragged to its own position.
@@ -135,7 +137,7 @@ dotnet build -p:Deploy=true   # also replaces the mod in %AppData%\VintagestoryD
 
 The mod is distributed as a zip containing the `.cs` source and assets – the game compiles it itself on startup. The `.csproj` project is used to check the code against the game's libraries and to package the zip.
 
-`src/lib/` is a copy of a settings window library shared by the author's mods. If the original is in `../modui/src`, the build warns when the copy differs from it.
+`src/lib/` is a copy of [ModUi](https://github.com/GreedyWolves/modui), the settings window library shared by the GreedyWolves mods. If the original is in `../modui/src`, the build warns when the copy differs from it.
 
 ## License
 
