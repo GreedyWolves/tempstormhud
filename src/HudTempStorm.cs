@@ -150,7 +150,7 @@ namespace TempStormHud
             AfterCompose();
         }
 
-        // A thin, semi-transparent line across the bounds' width (also used by the settings window).
+        // A thin, semi-transparent line across the bounds' width.
         internal static void DrawSeparator(Cairo.Context ctx, Cairo.ImageSurface surface, ElementBounds b)
         {
             ctx.SetSourceRGBA(1, 1, 1, 0.3);
