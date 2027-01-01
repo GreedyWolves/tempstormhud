@@ -35,7 +35,7 @@ All times are in-game time.
 
 With **Compact mode** on (settings, General page) the same data is shown as tiles instead of text lines: the weather tiles in one row, the temporal tiles below them. Each tile can also be dragged anywhere on its own (see [Settings](#settings)).
 
-![Compact mode close-up: 6 Jun, 14:03, 6°C, sunset at 21:30, no precipitation for more than a day, wind 5% changing in 9h 52m; temporal stability 82%, heavy temporal storm in 11.7 days, calm rift activity for 23h 21m](docs/tsh12.jpg)
+![Compact mode close-up: 2 Aug, 18:01, 24°C, sunset at 19:15, no precipitation for more than a day, wind 15% changing in 19h 32m; temporal stability 150%, heavy temporal storm in 12.0 days, medium rift activity for 10h 24m](docs/tiles.jpg)
 
 | Icon | Tile | Shows |
 |:-:|---|---|
@@ -65,22 +65,16 @@ The temporal tiles get darker the more dangerous it is:
 
 ## Screenshots
 
-The settings window looks different since 1.11.0; the screenshots of it below are from older versions.
-
 | | |
 |---|---|
-| **Before a storm** | |
-| ![HUD close-up: 5 July, 9:24, 20°C, sunset at 21:52; precipitation starts in more than 1 day; wind 1%, change in 7 h; heavy temporal storm in 1.2 days, high rift activity, temporal stability 150%](docs/tsh02.jpg) | ![HUD in the top-left corner of the game screen, a cloudy day in a forest](docs/tsh01.jpg) |
-| **During a storm** | |
-| ![HUD close-up during a storm at night: 8 January, 17:55, sunrise at 6:22; medium temporal storm still active for 3 h 04 min, medium rift activity, temporal stability 37%](docs/tsh08.jpg) | ![Weather and temporal fields during a temporal storm, the sky dark red](docs/tsh07.jpg) |
-| **Settings: General** | **Separate fields** |
-| ![Settings window, General tab: show HUD, separate fields off, position top left](docs/tsh03.jpg) | ![Settings window, General tab with separate fields on: the weather and temporal fields one below the other](docs/tsh04.jpg) |
-| **Settings: Temporal** | **Settings: Weather** |
-| ![Settings window, Temporal tab: temporal stability switched off, the temporal field dragged to the bottom-left corner (position Custom)](docs/tsh05.jpg) | ![Settings window, Weather tab: switches for date and time, temperature with a °F switch, sunrise and sunset, precipitation forecast and wind](docs/tsh06.jpg) |
-| **Compact mode during a storm** | |
-| ![Compact mode close-up during a storm: 5 May, 18:07, 7°C, sunset at 20:41, wind 53%; temporal stability 0%, medium temporal storm still active for 2h 19m (darkest tiles), calm rift activity](docs/tsh14.jpg) | ![Compact tiles in the top-left corner during a temporal storm, the sky and forest tinted red](docs/tsh13.jpg) |
-| **Settings: compact mode** | **Tiles dragged apart** |
-| ![Settings window, General tab with compact mode on and Arrange tiles set to top left; the tiles in the top-left corner on a rainy day](docs/tsh10.jpg) | ![The weather tiles in the top row, the temporal tiles dragged apart down the left edge; Arrange tiles shows Custom](docs/tsh11.jpg) |
+| **Before a storm (separate fields)** | **During a storm** |
+| ![Weather and temporal fields one below the other in the top-left corner at dusk: 2 August, 19:46, 24°C, sunrise at 4:47; heavy temporal storm in 11.9 days, medium rift activity, temporal stability 150%](docs/tempstormhud_01.jpg) | ![The same fields during a temporal storm, the world dark red: heavy temporal storm still active for 3 h 25 min, temporal stability 11%](docs/tempstormhud_07.jpg) |
+| **Settings: General** | **Settings: Temporal** |
+| ![Settings window, General page: show HUD and show speed on, compact mode and separate fields off, position top left; the single field in the top-left corner](docs/tempstormhud_02.jpg) | ![Settings window, Temporal page: temporal stability switched off, the temporal field dragged next to the weather field (position Custom)](docs/tempstormhud_03.jpg) |
+| **Settings: Weather** | **Settings: compact mode** |
+| ![Settings window, Weather page: switches for date and time, temperature, temperature in °F, sunrise and sunset, precipitation forecast and wind; position top left](docs/tempstormhud_04.jpg) | ![Settings window, General page with compact mode on and Arrange tiles set to top left; the tiles in two rows in the top-left corner](docs/tempstormhud_05.jpg) |
+| **Tiles dragged apart** | **Compact mode during a storm** |
+| ![The weather tiles in the top row, the temporal tiles dragged one below the other at the left edge; Arrange tiles shows Custom](docs/tempstormhud_06.jpg) | ![Compact tiles during a temporal storm, the world dark red: temporal stability 11% and heavy storm for 3h 20m on the darkest tiles](docs/tempstormhud_08.jpg) |
 
 ## Languages
 
